@@ -1,43 +1,89 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
-import { clearNewsCache, getSiteStatus } from '@/lib/news';
+import { clearNewsCache, getSiteStatus, getAllNews } from '@/lib/news';
+import { runHealthCheck, autoFix, getMaintenanceState } from '@/lib/maintenance';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+// Simple admin key (set via env var, defaults to 'admin2026' for demo)
+const ADMIN_KEY = process.env.ADMIN_KEY || 'admin2026';
+
+function isAdmin(request: NextRequest): boolean {
+  const key = request.nextUrl.searchParams.get('key') || request.headers.get('x-admin-key') || '';
+  return key === ADMIN_KEY;
+}
+
 export async function GET(request: NextRequest) {
   const action = request.nextUrl.searchParams.get('action');
+
+  // Public actions (no auth needed)
+  if (action === 'status') {
+    const status = await getSiteStatus();
+    const maintenance = getMaintenanceState();
+    return NextResponse.json({ success: true, ...status, maintenance });
+  }
+
+  if (action === 'health') {
+    const health = await runHealthCheck();
+    return NextResponse.json({ success: true, health });
+  }
+
+  // Admin-only actions
+  if (!isAdmin(request)) {
+    return NextResponse.json({
+      success: false,
+      error: '需要管理员密钥。使用 ?key=admin2026 或在请求头设置 x-admin-key',
+      hint: '你仍然可以查看公开状态: /api/admin?action=status',
+    }, { status: 401 });
+  }
 
   if (action === 'refresh') {
     clearNewsCache();
     revalidatePath('/', 'layout');
-    return NextResponse.json({ success: true, message: '缓存已清除，页面将重新生成' });
+    const news = await getAllNews();
+    return NextResponse.json({
+      success: true,
+      message: '缓存已清除，页面已刷新',
+      articleCount: news.length,
+    });
   }
 
-  if (action === 'status') {
+  if (action === 'fix') {
+    const result = await autoFix();
+    return NextResponse.json({ success: true, ...result });
+  }
+
+  if (action === 'full-check') {
+    const health = await runHealthCheck();
+    const fix = health.status !== 'healthy' ? await autoFix() : null;
     const status = await getSiteStatus();
-    return NextResponse.json({ success: true, ...status });
+    return NextResponse.json({
+      success: true,
+      health,
+      autoFix: fix,
+      status,
+      maintenance: getMaintenanceState(),
+    });
   }
 
+  // Default: show available commands
   return NextResponse.json({
-    success: true,
-    commands: {
+    admin: true,
+    publicEndpoints: {
       status: '/api/admin?action=status',
-      refresh: '/api/admin?action=refresh',
-      cron: '/api/cron',
+      health: '/api/admin?action=health',
     },
-    maintenance: {
-      local: [
-        'cd wc-news',
-        'npm run dev  (本地预览)',
-        'npx tsx scripts/fetch-news.ts  (手动抓取新闻到本地)',
-        'npx vercel deploy --prod --yes  (重新部署)',
-      ],
-      remote: [
-        '访问 /api/admin?action=refresh 手动刷新缓存',
-        'Vercel Cron 每小时自动运行 /api/cron',
-        'Vercel Dashboard: https://vercel.com/samkiki/wc-news',
-      ],
+    adminEndpoints: {
+      refresh: '/api/admin?action=refresh&key=ADMIN_KEY',
+      fix: '/api/admin?action=fix&key=ADMIN_KEY',
+      fullCheck: '/api/admin?action=full-check&key=ADMIN_KEY',
     },
+    maintenance: getMaintenanceState(),
+    tips: [
+      'Cron 每小时自动运行健康检查 + 修复',
+      '首页实时抓取最新中文新闻（无缓存）',
+      '访问 /admin 查看管理面板',
+    ],
   });
 }
