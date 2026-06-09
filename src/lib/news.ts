@@ -40,8 +40,12 @@ const KEYWORD_RSS_URLS = [
   'https://news.google.com/rss/search?q=世界杯转会&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
 ];
 
-// Combined: base feeds first, then keyword feeds
-const RSS_URLS = [...BASE_RSS_URLS, ...KEYWORD_RSS_URLS];
+// All feeds (21) for deep coverage during build (sitemap, category SSG)
+export const ALL_RSS_URLS = [...BASE_RSS_URLS, ...KEYWORD_RSS_URLS];
+
+// Runtime feeds: 7 base feeds is ~3.5s, safely within Vercel Hobby 10s limit
+// Still returns 500+ Chinese articles per fetch
+const RUNTIME_RSS_URLS = BASE_RSS_URLS;
 
 let _cachedNews: NewsItem[] | null = null;
 let _cacheTime = 0;
@@ -66,14 +70,14 @@ function getAllNewsFromFS(): NewsItem[] {
 
 // ---------- RSS Fetch ----------
 
-async function fetchAllNews(): Promise<NewsItem[]> {
-  console.log(`[News] Starting fetch at ${new Date().toISOString()} (${RSS_URLS.length} feeds)`);
+async function fetchAllNews(urls: string[] = RUNTIME_RSS_URLS): Promise<NewsItem[]> {
+  console.log(`[News] Starting fetch at ${new Date().toISOString()} (${urls.length} feeds)`);
 
   const allArticles: NewsItem[] = [];
   const seenIds = new Set<string>();
 
-  for (let i = 0; i < RSS_URLS.length; i++) {
-    const rssUrl = RSS_URLS[i];
+  for (let i = 0; i < urls.length; i++) {
+    const rssUrl = urls[i];
     try {
       // Small delay between feeds to avoid rate limiting (50ms stagger)
       if (i > 0) await new Promise((r) => setTimeout(r, 50));
@@ -89,7 +93,7 @@ async function fetchAllNews(): Promise<NewsItem[]> {
           count++;
         }
       }
-      if (count > 0) console.log(`[News]   Feed ${i + 1}/${RSS_URLS.length}: +${count} articles`);
+      if (count > 0) console.log(`[News]   Feed ${i + 1}/${urls.length}: +${count} articles`);
     } catch { /* skip failed feed */ }
   }
 
@@ -235,6 +239,18 @@ export async function getLatestNews(limit: number = 20): Promise<NewsItem[]> { r
 export async function getAllTags(): Promise<{ tag: string; count: number }[]> { const m = new Map<string, number>(); for (const i of await resolveAllNews()) for (const t of i.tags) m.set(t, (m.get(t) || 0) + 1); return [...m.entries()].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count); }
 export async function searchNews(query: string): Promise<NewsItem[]> { const q = query.toLowerCase(); return (await resolveAllNews()).filter((i) => i.title.toLowerCase().includes(q) || i.summary.toLowerCase().includes(q) || i.tags.some((t) => t.toLowerCase().includes(q))); }
 export async function getAllSlugs(): Promise<string[]> { return (await resolveAllNews()).map((i) => i.slug); }
+
+/** Deep fetch (21 feeds) for sitemap and build-time enumeration */
+export async function getAllNewsDeep(): Promise<NewsItem[]> {
+  const all: NewsItem[] = []; const seen = new Set<string>();
+  for (const url of ALL_RSS_URLS) {
+    try { const r = await fetch(url, { signal: AbortSignal.timeout(8000) }); if (!r.ok) continue;
+      for (const a of parseRSS(await r.text())) { if (!seen.has(a.id)) { seen.add(a.id); all.push(a); } }
+    } catch { /* skip */ }
+  }
+  all.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+  return all;
+}
 
 export async function getSiteStatus(): Promise<{
   totalArticles: number;
