@@ -1,28 +1,38 @@
 import Link from 'next/link';
-import { SITE_NAME, CATEGORY_LIST, getTheme } from '@/lib/constants';
+import { SITE_NAME, CATEGORY_LIST } from '@/lib/constants';
 
 export default function Header() {
-  const t = getTheme();
-
   return (
-    <header className={`${t.header} text-white sticky top-0 z-50`}>
-      <div className="max-w-4xl mx-auto px-4">
-        <div className="flex items-center justify-between h-12 md:h-14">
-          <Link href="/" className="font-semibold text-base md:text-lg tracking-tight">
+    <header className="bg-white border-b border-gray-100 sticky top-0 z-50">
+      <div className="max-w-6xl mx-auto px-5">
+        <div className="flex items-center justify-between h-14">
+          {/* Logo */}
+          <Link href="/" className="font-bold text-lg text-gray-900 tracking-tight hover:text-gray-600 transition-colors">
             {SITE_NAME}
+            <span className="ml-2 text-[10px] font-normal text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded align-middle">2026</span>
           </Link>
-          <nav className="hidden md:flex items-center gap-0.5 text-xs">
+
+          {/* Center Nav */}
+          <nav className="hidden md:flex items-center gap-1">
             {CATEGORY_LIST.map(cat => (
-              <Link key={cat.slug} href={`/category/${cat.slug}`} className="px-2.5 py-1.5 rounded hover:bg-white/10 transition-colors">
+              <Link
+                key={cat.slug}
+                href={`/category/${cat.slug}`}
+                className="px-3 py-1.5 text-sm text-gray-500 hover:text-gray-900 hover:bg-gray-50 rounded-md transition-all"
+              >
                 {cat.name}
               </Link>
             ))}
-            <Link href="/search" className="px-2.5 py-1.5 rounded hover:bg-white/10 transition-colors ml-1">搜索</Link>
           </nav>
-          <div className="flex md:hidden items-center gap-1 text-xs">
-            <Link href="/category/match" className="px-2 py-1 rounded hover:bg-white/10">赛程</Link>
-            <Link href="/category/player" className="px-2 py-1 rounded hover:bg-white/10">球星</Link>
-            <Link href="/search" className="px-2 py-1 rounded hover:bg-white/10">搜索</Link>
+
+          {/* Right */}
+          <div className="flex items-center gap-3">
+            <Link href="/search" className="text-sm text-gray-400 hover:text-gray-700 transition-colors">
+              搜索
+            </Link>
+            <Link href="/admin" className="text-sm text-gray-400 hover:text-gray-700 transition-colors hidden md:block">
+              管理
+            </Link>
           </div>
         </div>
       </div>

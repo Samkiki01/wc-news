@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { SITE_NAME, SITE_DESCRIPTION, SITE_URL, getTheme } from '@/lib/constants';
+import { SITE_NAME, SITE_DESCRIPTION, SITE_URL } from '@/lib/constants';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import { generateOrganizationJsonLd, generateWebSiteJsonLd } from '@/lib/seo';
@@ -12,12 +12,10 @@ export const metadata: Metadata = {
   alternates: { canonical: '/' },
   openGraph: { type: 'website', locale: 'zh_CN', siteName: SITE_NAME, title: SITE_NAME, description: SITE_DESCRIPTION },
   twitter: { card: 'summary', title: SITE_NAME, description: SITE_DESCRIPTION },
-  robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-snippet': -1, 'max-image-preview': 'large' } },
+  robots: { index: true, follow: true },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const t = getTheme();
-
   return (
     <html lang="zh-CN">
       <head>
@@ -26,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta httpEquiv="X-Content-Type-Options" content="nosniff" />
         <link rel="icon" href="/favicon.ico" />
       </head>
-      <body className={`${t.bg} min-h-screen flex flex-col text-gray-900 antialiased`}>
+      <body className="bg-white min-h-screen flex flex-col">
         <Header />
         <main className="flex-1">{children}</main>
         <Footer />
