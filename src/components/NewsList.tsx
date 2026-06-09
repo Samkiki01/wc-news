@@ -1,26 +1,13 @@
 import type { NewsItem } from '@/lib/types';
 import NewsCard from './NewsCard';
 
-interface NewsListProps {
-  items: NewsItem[];
-  emptyMessage?: string;
-}
-
-export default function NewsList({ items, emptyMessage = '暂无新闻' }: NewsListProps) {
+export default function NewsList({ items, emptyMessage = '暂无新闻' }: { items: NewsItem[]; emptyMessage?: string }) {
   if (items.length === 0) {
-    return (
-      <div className="text-center py-20 text-gray-400">
-        <div className="text-5xl mb-4">📭</div>
-        <p className="text-lg">{emptyMessage}</p>
-      </div>
-    );
+    return <div className="text-center py-16 text-gray-300 text-sm">{emptyMessage}</div>;
   }
-
   return (
-    <div className="flex flex-col gap-4">
-      {items.map((item) => (
-        <NewsCard key={item.id} item={item} />
-      ))}
+    <div className="divide-y divide-gray-50">
+      {items.map(item => <NewsCard key={item.id} item={item} />)}
     </div>
   );
 }

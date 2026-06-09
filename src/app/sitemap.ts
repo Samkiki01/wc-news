@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { getAllNewsDeep } from '@/lib/news';
+import { getAllNews } from '@/lib/news';
 import { CATEGORY_LIST, SITE_URL } from '@/lib/constants';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -28,9 +28,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8,
   }));
 
-  const allNews = await getAllNewsDeep();
+  const allNews = await getAllNews();
   const newsPages: MetadataRoute.Sitemap = allNews.map((item) => ({
-    url: `${baseUrl}/news/${item.slug}`,
+    url: `${baseUrl}/news/${item.id}`,
     lastModified: item.fetchedAt,
     changeFrequency: 'daily' as const,
     priority: 0.9,
