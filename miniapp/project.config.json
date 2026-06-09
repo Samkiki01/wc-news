@@ -1,0 +1,13 @@
+{
+  "description": "2026世界杯新闻",
+  "packOptions": { "ignore": [] },
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "postcss": true,
+    "minified": true
+  },
+  "compileType": "miniprogram",
+  "appid": "YOUR_APPID_HERE",
+  "projectname": "wc-news"
+}

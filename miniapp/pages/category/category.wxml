@@ -1,0 +1,17 @@
+<view class="page">
+  <view class="header-row">
+    <view class="title">{{categoryName}}</view>
+    <view class="count">{{items.length}} 篇</view>
+  </view>
+
+  <block wx:if="{{loading}}">
+    <view class="loading">加载中...</view>
+  </block>
+
+  <block wx:else>
+    <view wx:for="{{items}}" wx:key="id" class="card" bindtap="goDetail" data-id="{{item.id}}">
+      <view class="card-title">{{item.title}}</view>
+      <view class="card-meta">{{item.sourceName}} · {{item.publishedAt.slice(0,10)}}</view>
+    </view>
+  </block>
+</view>

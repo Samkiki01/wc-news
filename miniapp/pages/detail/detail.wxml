@@ -1,0 +1,31 @@
+<view class="page">
+  <block wx:if="{{loading}}">
+    <view class="loading">加载中...</view>
+  </block>
+
+  <block wx:elif="{{article}}">
+    <view class="article">
+      <view class="tag">{{article.category}}</view>
+      <view class="title">{{article.title}}</view>
+      <view class="meta">
+        <text>{{article.sourceName}}</text>
+        <text class="dot">·</text>
+        <text>{{article.publishedAt.slice(0,10)}}</text>
+      </view>
+
+      <view class="summary">{{article.summary}}</view>
+
+      <view class="content">
+        <text>{{article.content}}</text>
+      </view>
+
+      <view class="source-line">
+        <text>原文来源: {{article.sourceName}}</text>
+      </view>
+
+      <view wx:if="{{article.tags.length > 0}}" class="tags">
+        <text wx:for="{{article.tags}}" wx:key="*this" class="tag-item">#{{item}}</text>
+      </view>
+    </view>
+  </block>
+</view>

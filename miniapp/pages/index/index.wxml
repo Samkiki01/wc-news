@@ -1,0 +1,52 @@
+<!-- 首页 -->
+<view class="page">
+  <!-- Header -->
+  <view class="header">
+    <view class="header-title">⚽ 世界杯新闻</view>
+    <view class="header-year">2026</view>
+  </view>
+
+  <!-- Category tabs -->
+  <scroll-view class="tabs" scroll-x>
+    <view class="tab {{activeCat === '' ? 'active' : ''}}" bindtap="filterAll">全部</view>
+    <view wx:for="{{categories}}" wx:key="key"
+      class="tab {{activeCat === item.key ? 'active' : ''}}"
+      bindtap="filterCat" data-cat="{{item.key}}">
+      {{item.name}}
+    </view>
+  </scroll-view>
+
+  <!-- News List -->
+  <view class="list">
+    <block wx:if="{{loading}}">
+      <view class="loading">加载中...</view>
+    </block>
+
+    <block wx:elif="{{newsList.length === 0}}">
+      <view class="empty">暂无新闻</view>
+    </block>
+
+    <block wx:else>
+      <view wx:for="{{newsList}}" wx:key="id" class="card" bindtap="goDetail" data-id="{{item.id}}">
+        <view class="card-cat">{{categoriesObj[item.category] || item.category}}</view>
+        <view class="card-title">{{item.title}}</view>
+        <view class="card-meta">
+          <text>{{item.sourceName}}</text>
+          <text class="dot">·</text>
+          <text>{{item.publishedAt.slice(0, 10)}}</text>
+        </view>
+      </view>
+
+      <view wx:if="{{hasMore && !loadingMore}}" class="load-more" bindtap="loadMore">
+        加载更多
+      </view>
+      <view wx:if="{{loadingMore}}" class="loading">加载中...</view>
+    </block>
+  </view>
+
+  <!-- Bottom Nav -->
+  <view class="bottom-nav">
+    <view class="nav-item active" bindtap="goHome">📰 新闻</view>
+    <view class="nav-item" bindtap="goSearch">🔍 搜索</view>
+  </view>
+</view>
