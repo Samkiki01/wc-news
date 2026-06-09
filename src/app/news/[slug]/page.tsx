@@ -1,16 +1,12 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { getAllSlugs, getNewsBySlug } from '@/lib/news';
+import { getNewsBySlug } from '@/lib/news';
 import { generateNewsMetadata, generateNewsJsonLd } from '@/lib/seo';
 import { CATEGORIES } from '@/lib/constants';
 import RelatedNews from '@/components/RelatedNews';
 
-export const revalidate = 3600;
-
-export async function generateStaticParams() {
-  const slugs = await getAllSlugs();
-  return slugs.map((slug) => ({ slug }));
-}
+// Dynamic — always uses live RSS data matching the homepage
+export const dynamic = 'force-dynamic';
 
 interface Props {
   params: Promise<{ slug: string }>;
