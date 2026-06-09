@@ -4,17 +4,49 @@ import type { NewsItem, Category } from './types';
 
 const DATA_DIR = path.join(process.cwd(), 'data', 'news');
 
-// All Chinese RSS feeds — already in Chinese, no translation needed
-const RSS_URLS = [
-  'https://news.google.com/rss/search?q=世界杯&hl=zh-CN&gl=US&ceid=US:zh-hans',
-  'https://news.google.com/rss/search?q=2026世界杯&hl=zh-CN&gl=US&ceid=US:zh-hans',
-  'https://news.google.com/rss/search?q=FIFA世界杯&hl=zh-CN&gl=US&ceid=US:zh-hans',
-  'https://news.google.com/rss/search?q=足球世界杯&hl=zh-CN&gl=US&ceid=US:zh-hans',
+// Chinese domestic news RSS feeds — gl=CN pulls from Chinese news sources
+// Base feeds (broad coverage of World Cup football news in Chinese)
+const BASE_RSS_URLS = [
+  // Core World Cup terms (Chinese domestic sources: gl=CN, ceid=CN)
+  'https://news.google.com/rss/search?q=世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=2026世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=足球世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=FIFA世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  // Match/schedule terms
+  'https://news.google.com/rss/search?q=世界杯赛程&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯比分&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯揭幕战&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
 ];
+
+// High-priority keyword feeds (ensure coverage of top SEO keywords)
+const KEYWORD_RSS_URLS = [
+  // Star players (priority 10 keywords)
+  'https://news.google.com/rss/search?q=梅西+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=C罗+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=姆巴佩+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=内马尔+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  // Top teams (priority 8 keywords)
+  'https://news.google.com/rss/search?q=阿根廷+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=巴西+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=法国+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=英格兰+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=德国+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=中国足球+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  // Analysis & predictions
+  'https://news.google.com/rss/search?q=世界杯预测&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯分析&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  // Highlights & info
+  'https://news.google.com/rss/search?q=世界杯精彩进球&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯转会&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+];
+
+// Combined: base feeds first, then keyword feeds
+const RSS_URLS = [...BASE_RSS_URLS, ...KEYWORD_RSS_URLS];
 
 let _cachedNews: NewsItem[] | null = null;
 let _cacheTime = 0;
-const CACHE_TTL = 60_000;
+const CACHE_TTL = 300_000; // 5 min cache (covers entire build)
+let _fetchPromise: Promise<NewsItem[]> | null = null; // Dedup concurrent fetches
 
 // ---------- Filesystem (seed fallback) ----------
 
@@ -35,27 +67,34 @@ function getAllNewsFromFS(): NewsItem[] {
 // ---------- RSS Fetch ----------
 
 async function fetchAllNews(): Promise<NewsItem[]> {
-  console.log(`[News] Starting fetch at ${new Date().toISOString()}`);
+  console.log(`[News] Starting fetch at ${new Date().toISOString()} (${RSS_URLS.length} feeds)`);
 
   const allArticles: NewsItem[] = [];
   const seenIds = new Set<string>();
 
-  for (const rssUrl of RSS_URLS) {
+  for (let i = 0; i < RSS_URLS.length; i++) {
+    const rssUrl = RSS_URLS[i];
     try {
-      const resp = await fetch(rssUrl, { signal: AbortSignal.timeout(10000) });
+      // Small delay between feeds to avoid rate limiting (50ms stagger)
+      if (i > 0) await new Promise((r) => setTimeout(r, 50));
+
+      const resp = await fetch(rssUrl, { signal: AbortSignal.timeout(8000) });
       if (!resp.ok) continue;
       const xml = await resp.text();
+      let count = 0;
       for (const article of parseRSS(xml)) {
         if (!seenIds.has(article.id)) {
           seenIds.add(article.id);
           allArticles.push(article);
+          count++;
         }
       }
+      if (count > 0) console.log(`[News]   Feed ${i + 1}/${RSS_URLS.length}: +${count} articles`);
     } catch { /* skip failed feed */ }
   }
 
   allArticles.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
-  console.log(`[News] Total: ${allArticles.length} Chinese articles`);
+  console.log(`[News] Total: ${allArticles.length} Chinese articles from domestic sources`);
   return allArticles;
 }
 
@@ -170,12 +209,22 @@ async function resolveAllNews(): Promise<NewsItem[]> {
   const now = Date.now();
   if (_cachedNews && now - _cacheTime < CACHE_TTL) return _cachedNews;
 
-  let items = await fetchAllNews();
-  if (items.length === 0) items = getAllNewsFromFS();
+  // Dedup: if a fetch is already in progress, wait for it
+  if (_fetchPromise) return _fetchPromise;
 
-  _cachedNews = items;
-  _cacheTime = now;
-  return items;
+  _fetchPromise = (async () => {
+    try {
+      let items = await fetchAllNews();
+      if (items.length === 0) items = getAllNewsFromFS();
+      _cachedNews = items;
+      _cacheTime = Date.now();
+      return items;
+    } finally {
+      _fetchPromise = null;
+    }
+  })();
+
+  return _fetchPromise;
 }
 
 export async function getAllNews(): Promise<NewsItem[]> { return resolveAllNews(); }

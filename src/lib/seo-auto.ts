@@ -272,3 +272,42 @@ export function getKeywordGapAnalysis(coverage: Record<string, number>): {
   );
   return { highPriority, mediumPriority };
 }
+
+/** 为未覆盖的高优先级关键词生成定向 RSS URL */
+export function generateTargetedRSSUrls(missingKeywords: string[]): string[] {
+  return missingKeywords
+    .slice(0, 10) // Top 10 most important missing keywords
+    .map((kw) => {
+      const encoded = encodeURIComponent(`${kw} 世界杯`);
+      return `https://news.google.com/rss/search?q=${encoded}&hl=zh-CN&gl=CN&ceid=CN:zh-hans`;
+    });
+}
+
+/** 确保关键词覆盖率 — 返回需要追加的 RSS URL */
+export function getKeywordCoverageRSSUrls(): string[] {
+  const highPriorityMissing = SEO_KEYWORD_DATABASE.filter((kw) => kw.priority >= 9)
+    .map((kw) => kw.term);
+  return generateTargetedRSSUrls(highPriorityMissing);
+}
+
+/** 生成所有高优先级关键词的搜索友好 slug */
+export function getSEOSlugs(): string[] {
+  return SEO_KEYWORD_DATABASE
+    .filter((kw) => kw.priority >= 8)
+    .map((kw) => kw.pinyin);
+}
+
+/** 获取关键词相关的建议标题模板（用于文章生成提示） */
+export function getKeywordContentSuggestions(missingKeywords: string[]): string[] {
+  const templates = [
+    (kw: string) => `${kw}最新消息 - 2026世界杯专题报道`,
+    (kw: string) => `2026世界杯${kw}相关新闻汇总`,
+    (kw: string) => `关于${kw}你需要知道的一切 - 世界杯特辑`,
+    (kw: string) => `世界杯${kw}深度分析`,
+    (kw: string) => `${kw}在2026世界杯的表现`,
+  ];
+
+  return missingKeywords.slice(0, 5).flatMap((kw) =>
+    templates.map((t) => t(kw))
+  );
+}
