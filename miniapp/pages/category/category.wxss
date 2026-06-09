@@ -1,8 +1,0 @@
-.page { padding: 16px; }
-.header-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 16px; }
-.title { font-size: 18px; font-weight: bold; color: #111; }
-.count { font-size: 13px; color: #999; }
-.card { background: #fff; border-radius: 8px; padding: 14px; margin-bottom: 8px; border: 1px solid #f0ede5; }
-.card-title { font-size: 15px; font-weight: 600; color: #222; margin-bottom: 6px; }
-.card-meta { font-size: 11px; color: #aaa; }
-.loading { text-align: center; padding: 40px 0; color: #bbb; }

@@ -1,16 +1,8 @@
 {
-  "pages": [
-    "pages/index/index",
-    "pages/detail/detail",
-    "pages/category/category",
-    "pages/search/search"
-  ],
+  "pages": ["pages/index/index","pages/detail/detail","pages/search/search"],
   "window": {
     "navigationBarTitleText": "世界杯新闻",
-    "navigationBarBackgroundColor": "#0f3d24",
-    "navigationBarTextStyle": "white",
-    "backgroundColor": "#faf8f2"
-  },
-  "style": "v2",
-  "sitemapLocation": "sitemap.json"
+    "navigationBarBackgroundColor": "#1a5632",
+    "navigationBarTextStyle": "white"
+  }
 }

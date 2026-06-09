@@ -1,23 +1,15 @@
-<view class="page">
-  <!-- Search bar -->
-  <view class="search-bar">
-    <input class="search-input" placeholder="搜索世界杯新闻..." value="{{query}}" bindinput="onInput" bindconfirm="doSearch" confirm-type="search" focus="{{true}}" />
-    <view class="search-btn" bindtap="doSearch">搜索</view>
+<view class="s-wrap">
+  <view class="s-bar">
+    <input class="s-inp" placeholder="搜索世界杯新闻..." value="{{query}}" bindinput="onInput" bindconfirm="doSearch" confirm-type="search" focus />
+    <text class="s-btn" bindtap="doSearch">搜索</text>
   </view>
-
-  <block wx:if="{{loading}}">
-    <view class="loading">搜索中...</view>
-  </block>
-
-  <block wx:elif="{{searched && results.length === 0}}">
-    <view class="empty">未找到相关新闻</view>
-  </block>
-
+  <block wx:if="{{loading}}"><view class="s-load">搜索中...</view></block>
+  <block wx:elif="{{searched && results.length === 0}}"><view class="s-load">未找到相关新闻</view></block>
   <block wx:elif="{{results.length > 0}}">
-    <view class="result-count">找到 {{results.length}} 条结果</view>
+    <view class="s-count">找到 {{results.length}} 条</view>
     <view wx:for="{{results}}" wx:key="id" class="card" bindtap="goDetail" data-id="{{item.id}}">
-      <view class="card-title">{{item.title}}</view>
-      <view class="card-meta">{{item.sourceName}} · {{item.publishedAt.slice(0,10)}}</view>
+      <text class="c-ttl">{{item.title}}</text>
+      <view class="c-meta"><text>{{item.sourceName}}</text><text class="c-dot">·</text><text>{{item.publishedAt}}</text></view>
     </view>
   </block>
 </view>
