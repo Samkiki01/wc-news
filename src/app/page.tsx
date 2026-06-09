@@ -12,64 +12,66 @@ export default async function HomePage() {
   const listNews = allNews.slice(featured ? 13 : 12);
 
   return (
-    <div className="max-w-6xl mx-auto px-5 py-8">
-      {/* Featured Story */}
+    <div>
+      {/* Featured Hero */}
       {featured && (
-        <section className="mb-10">
-          <div className="flex items-center gap-2 mb-5">
-            <span className="w-1 h-4 bg-gray-900 rounded-full" />
-            <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-widest">头条</h2>
+        <section className="mb-8">
+          <div className="max-w-6xl mx-auto px-5 pt-6">
+            <NewsCardFeatured item={featured} />
           </div>
-          <NewsCardFeatured item={featured} />
         </section>
       )}
 
-      {/* Main Grid + Sidebar */}
-      <div className="flex flex-col lg:flex-row gap-10">
-        {/* Content */}
-        <div className="flex-1 min-w-0">
-          {/* News Grid */}
-          {gridNews.length > 0 && (
-            <section className="mb-10">
-              <div className="flex items-center gap-2 mb-5">
-                <span className="w-1 h-4 bg-gray-400 rounded-full" />
-                <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-widest">最新报道</h2>
-              </div>
-              <NewsGrid items={gridNews} />
-            </section>
-          )}
+      <div className="max-w-6xl mx-auto px-5 pb-12">
+        <div className="flex flex-col lg:flex-row gap-10">
+          {/* Main Content */}
+          <div className="flex-1 min-w-0">
+            {/* Grid Section */}
+            {gridNews.length > 0 && (
+              <section className="mb-8">
+                <div className="flex items-center gap-2 mb-4">
+                  <span className="w-1 h-4 bg-green-600 rounded-full" />
+                  <h2 className="text-xs font-bold text-gray-500 uppercase tracking-widest">最新报道</h2>
+                  <span className="text-[10px] text-gray-400 bg-green-50 px-2 py-0.5 rounded-full">实时更新</span>
+                </div>
+                <NewsGrid items={gridNews} />
+              </section>
+            )}
 
-          {/* More News List */}
-          {listNews.length > 0 && (
-            <section>
-              <div className="flex items-center gap-2 mb-3">
-                <span className="w-1 h-4 bg-gray-200 rounded-full" />
-                <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-widest">更多新闻</h2>
-              </div>
-              <div className="divide-y divide-gray-50">
-                {listNews.map(item => (
-                  <article key={item.id} className="group">
-                    <a href={`/news/${item.id}`} className="block py-2.5 px-1 -mx-1 rounded hover:bg-gray-50/50 transition-colors">
-                      <h3 className="text-[13px] text-gray-700 leading-snug group-hover:text-gray-900 transition-colors line-clamp-1">
-                        {item.title}
-                      </h3>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="text-[11px] text-gray-400">{item.sourceName}</span>
-                        <span className="text-[10px] text-gray-300">
-                          {new Date(item.publishedAt).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
-                        </span>
-                      </div>
-                    </a>
-                  </article>
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
+            {/* More News */}
+            {listNews.length > 0 && (
+              <section>
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="w-1 h-4 bg-gray-300 rounded-full" />
+                  <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-widest">更多新闻</h2>
+                </div>
+                <div className="bg-white rounded-xl border border-gray-100 divide-y divide-gray-50 px-4">
+                  {listNews.map(item => (
+                    <article key={item.id} className="group">
+                      <a href={`/news/${item.id}`} className="block py-3 hover:bg-green-50/20 -mx-4 px-4 rounded transition-colors">
+                        <h3 className="text-[13px] text-gray-700 leading-snug group-hover:text-green-700 transition-colors line-clamp-1 font-medium">
+                          {item.title}
+                        </h3>
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className="text-[11px] text-gray-400">{item.sourceName}</span>
+                          <span className="text-[10px] text-gray-300">
+                            {new Date(item.publishedAt).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
+                          </span>
+                        </div>
+                      </a>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
 
-        {/* Sidebar */}
-        <div className="w-full lg:w-60 shrink-0">
-          <Sidebar />
+          {/* Sidebar */}
+          <div className="w-full lg:w-60 shrink-0">
+            <div className="lg:sticky lg:top-20">
+              <Sidebar />
+            </div>
+          </div>
         </div>
       </div>
     </div>

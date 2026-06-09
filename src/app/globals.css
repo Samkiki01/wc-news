@@ -8,9 +8,22 @@ html {
 body {
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   letter-spacing: -0.011em;
+  background: #f7f8f5;
 }
 
 ::selection {
-  background: #111;
+  background: #1a7a3a;
   color: #fff;
+}
+
+/* Subtle pitch-stripe texture for hero sections */
+.pitch-texture {
+  background-image:
+    linear-gradient(90deg, rgba(255,255,255,0.03) 50%, transparent 50%);
+  background-size: 60px 100%;
+}
+
+/* Gold shimmer for trophy accent */
+.gold-shimmer {
+  background: linear-gradient(135deg, #c8940c 0%, #e6b800 50%, #c8940c 100%);
 }
