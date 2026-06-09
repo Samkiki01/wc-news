@@ -80,6 +80,7 @@ function parseRSS(xml: string): NewsItem[] {
     const snippet = description ? stripHtml(decodeHtmlEntities(stripCDATA(description))).slice(0, 300) : '';
     const content = description ? decodeHtmlEntities(stripCDATA(description)) : '';
     const sourceName = source ? decodeHtmlEntities(stripCDATA(source)) : extractDomain(cleanLink);
+    const imageUrl = extractImageUrl(itemXml, description);
 
     const slug = generateSlug(cleanTitle);
     const id = generateId(date, slug);
@@ -87,7 +88,7 @@ function parseRSS(xml: string): NewsItem[] {
     items.push({
       id, title: cleanTitle, slug, summary: snippet,
       content: `<p>${content || snippet}</p><p><em>来源: ${sourceName}</em></p>`,
-      sourceName, sourceUrl: cleanLink, imageUrl: '',
+      sourceName, sourceUrl: cleanLink, imageUrl,
       category: categorizeArticle(cleanTitle, snippet),
       tags: extractTags(cleanTitle, snippet),
       publishedAt: date.toISOString(),
@@ -95,6 +96,27 @@ function parseRSS(xml: string): NewsItem[] {
     });
   }
   return items;
+}
+
+/** Extract image from RSS item: media:content → media:thumbnail → enclosure → img tag */
+function extractImageUrl(itemXml: string, description: string): string {
+  // 1. <media:content url="...">
+  let m = /<media:content[^>]*url="([^"]+)"/i.exec(itemXml);
+  if (m) return m[1];
+
+  // 2. <media:thumbnail url="...">
+  m = /<media:thumbnail[^>]*url="([^"]+)"/i.exec(itemXml);
+  if (m) return m[1];
+
+  // 3. <enclosure url="..." type="image/...">
+  m = /<enclosure[^>]*url="([^"]+)"[^>]*type="image/i.exec(itemXml);
+  if (m) return m[1];
+
+  // 4. <img src="..."> in description
+  m = /<img[^>]*src="([^"]+)"/i.exec(description);
+  if (m) return m[1];
+
+  return '';
 }
 
 // ---------- Helpers ----------

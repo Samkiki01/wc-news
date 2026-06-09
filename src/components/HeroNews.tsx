@@ -12,7 +12,16 @@ export default function HeroNews({ item }: { item: NewsItem }) {
 
   return (
     <section className="relative rounded-xl overflow-hidden bg-gradient-to-r from-green-800 to-emerald-700 text-white mb-8">
-      <div className="absolute inset-0 bg-black/30" />
+      {/* Background image if available */}
+      {item.imageUrl && (
+        <img
+          src={item.imageUrl}
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover"
+          loading="eager"
+        />
+      )}
+      <div className="absolute inset-0 bg-black/40" />
       <div className="relative p-6 md:p-10 flex flex-col justify-end min-h-[320px] md:min-h-[400px]">
         <span className="text-xs px-3 py-1 bg-white/20 backdrop-blur rounded-full inline-block w-fit mb-3">
           {cat?.name || item.category} · {date}
