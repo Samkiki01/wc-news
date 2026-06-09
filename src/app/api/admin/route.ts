@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { clearNewsCache, getSiteStatus, getAllNews } from '@/lib/news';
 import { runHealthCheck, autoFix, getMaintenanceState } from '@/lib/maintenance';
+import { analyzeSEO, getTrendingKeywords, getKeywordGapAnalysis } from '@/lib/seo-auto';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,24 @@ export async function GET(request: NextRequest) {
   if (action === 'health') {
     const health = await runHealthCheck();
     return NextResponse.json({ success: true, health });
+  }
+
+  if (action === 'seo') {
+    const seo = await analyzeSEO();
+    const trending = await getTrendingKeywords();
+    const gaps = getKeywordGapAnalysis(seo.keywordDensity);
+    return NextResponse.json({
+      success: true,
+      seo: {
+        healthScore: seo.healthScore,
+        keywordCoverage: seo.keywordCoverage,
+        missingKeywords: seo.missingKeywords,
+        topKeywords: seo.topKeywords,
+        recommendations: seo.recommendations,
+        trending,
+        gaps,
+      },
+    });
   }
 
   // Admin-only actions
