@@ -70,7 +70,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-function lightweight(item: ReturnType<typeof getAllNews> extends Promise<infer T> ? T[number] : never) {
+function lightweight(item: { id: string; title: string; summary: string; sourceName: string; category: string; tags: string[]; publishedAt: string }) {
   return {
     id: item.id,
     title: item.title,
