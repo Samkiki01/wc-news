@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { getNewsById } from '@/lib/news';
 import { generateNewsMetadata, generateNewsJsonLd } from '@/lib/seo';
 import { CATEGORIES } from '@/lib/constants';
+import RelatedNews from '@/components/RelatedNews';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,38 +25,81 @@ export default async function NewsDetailPage({ params }: Props) {
   const date = new Date(item.publishedAt).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
   const jsonLd = generateNewsJsonLd(item);
 
+  // Check if we have meaningful content beyond the summary
+  const hasFullContent = item.content.replace(/<[^>]*>/g, '').trim().length > item.summary.length + 50;
+
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8">
-      <nav className="text-xs text-gray-400 mb-6 flex items-center gap-1 flex-wrap">
-        <a href="/" className="hover:text-gray-600">首页</a><span>/</span>
-        <a href={`/category/${item.category}`} className="hover:text-gray-600">{cat?.name}</a><span>/</span>
-        <span className="text-gray-300 truncate max-w-[200px]">{item.title.slice(0, 30)}</span>
+    <div className="max-w-3xl mx-auto px-5 py-10">
+      {/* Breadcrumb */}
+      <nav className="text-xs text-gray-400 mb-8 flex items-center gap-1.5">
+        <a href="/" className="hover:text-gray-700">首页</a>
+        <span className="text-gray-300">/</span>
+        <a href={`/category/${item.category}`} className="hover:text-gray-700">{cat?.name}</a>
+        <span className="text-gray-300">/</span>
+        <span className="text-gray-300 truncate max-w-[240px]">{item.title.slice(0, 30)}…</span>
       </nav>
 
-      <article>
-        <div className="mb-8 pb-8 border-b border-gray-100">
-          <div className="flex items-center gap-2 mb-3">
-            <span className="text-xs px-2.5 py-0.5 bg-gray-100 text-gray-500 rounded-full font-medium">{cat?.name}</span>
-            <span className="text-xs text-gray-400">{date}</span>
-          </div>
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-900 leading-snug mb-3">{item.title}</h1>
-          <p className="text-base text-gray-500 leading-relaxed">{item.summary}</p>
-          <div className="flex flex-wrap gap-1.5 mt-4">
-            {item.tags.map(tag => (
-              <a key={tag} href={`/search?q=${encodeURIComponent(tag)}`} className="px-2 py-0.5 bg-gray-50 text-gray-400 rounded text-xs hover:bg-gray-100 transition-colors">#{tag}</a>
-            ))}
-          </div>
+      {/* Header */}
+      <header className="mb-8">
+        <div className="flex items-center gap-3 mb-4">
+          <span className="text-xs font-medium text-gray-500 bg-gray-100 px-2.5 py-1 rounded-full">{cat?.name}</span>
+          <time className="text-xs text-gray-400">{date}</time>
+          <span className="text-xs text-gray-300">{item.sourceName}</span>
         </div>
 
-        <div dangerouslySetInnerHTML={{ __html: item.content }} className="text-gray-700 leading-relaxed text-base" />
+        <h1 className="text-2xl md:text-3xl font-bold text-gray-900 leading-tight mb-4">
+          {item.title}
+        </h1>
 
-        <div className="mt-8 pt-4 border-t border-gray-100">
-          <p className="text-xs text-gray-400">
-            原文: <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="text-gray-500 hover:underline">{item.sourceName} →</a>
+        {item.summary && (
+          <p className="text-lg text-gray-500 leading-relaxed">
+            {item.summary}
           </p>
-        </div>
-      </article>
+        )}
 
+        {/* Tags */}
+        <div className="flex flex-wrap gap-1.5 mt-5">
+          {item.tags.map(tag => (
+            <a key={tag} href={`/search?q=${encodeURIComponent(tag)}`}
+               className="px-2 py-0.5 text-xs text-gray-400 bg-gray-50 rounded hover:bg-gray-100 hover:text-gray-600 transition-colors">
+              #{tag}
+            </a>
+          ))}
+        </div>
+      </header>
+
+      {/* Article Content */}
+      <div className="prose prose-gray max-w-none">
+        {hasFullContent ? (
+          <div dangerouslySetInnerHTML={{ __html: item.content }}
+               className="text-[15px] text-gray-700 leading-relaxed" />
+        ) : (
+          <div className="bg-gray-50 rounded-xl p-8 text-center">
+            <p className="text-gray-400 text-sm mb-2">此新闻来自 RSS 摘要</p>
+            <p className="text-gray-600 text-[15px] leading-relaxed max-w-lg mx-auto"
+               dangerouslySetInnerHTML={{ __html: item.content }} />
+          </div>
+        )}
+
+        {/* Read Original CTA */}
+        <div className="mt-10 pt-8 border-t border-gray-100 text-center">
+          <p className="text-xs text-gray-400 mb-3">查看完整报道</p>
+          <a
+            href={item.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            className="inline-flex items-center gap-2 px-6 py-3 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 transition-colors"
+          >
+            在 {item.sourceName} 阅读原文
+            <span className="text-gray-400">→</span>
+          </a>
+        </div>
+      </div>
+
+      {/* Related */}
+      <RelatedNews current={item} />
+
+      {/* Structured Data */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
     </div>
   );

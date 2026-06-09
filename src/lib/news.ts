@@ -69,9 +69,18 @@ function parseRSS(xml: string): NewsItem[] {
     const dateStr = tag(x, 'pubDate');
     const date = dateStr ? new Date(d(dateStr)) : new Date();
     const desc = tag(x, 'description');
-    const snippet = desc ? strip(d(clean(desc))).slice(0, 300) : '';
-    const content = desc ? d(clean(desc)) : '';
+    // Google News wraps description in CDATA with HTML (links, images, text)
+    const rawContent = desc ? d(clean(desc)) : '';
+    const snippet = desc ? strip(rawContent).slice(0, 350) : title;
     const sourceName = tag(x, 'source') ? d(clean(tag(x, 'source'))) : domain(cleanLink);
+    // Build clean HTML content — remove img/link cruft, keep text structure
+    const content = rawContent
+      ? `<div>${rawContent
+          .replace(/<img[^>]*>/gi, '')
+          .replace(/<a\s+href="[^"]*"\s+target="_blank">([^<]*)<\/a>/gi, '$1')
+          .replace(/<\/?(font|span|div)[^>]*>/gi, '')
+        }</div>`
+      : `<p>${snippet}</p>`;
 
     const id = asciiId(date, cleanTitle);
     if (!id) continue;

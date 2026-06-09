@@ -1,8 +1,0 @@
-{
-  "pages": ["pages/index/index","pages/detail/detail","pages/search/search"],
-  "window": {
-    "navigationBarTitleText": "世界杯新闻",
-    "navigationBarBackgroundColor": "#1a5632",
-    "navigationBarTextStyle": "white"
-  }
-}
