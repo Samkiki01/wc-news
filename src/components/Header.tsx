@@ -30,7 +30,6 @@ export default function Header() {
           {/* Actions */}
           <div className="flex items-center gap-3">
             <Link href="/search" className="text-sm text-green-200 hover:text-white transition-colors">搜索</Link>
-            <Link href="/admin" className="text-sm text-green-300 hover:text-white transition-colors hidden md:block">管理</Link>
           </div>
         </div>
       </div>
