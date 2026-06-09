@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 import { getAllNews } from '@/lib/news';
 import { CATEGORY_LIST, SITE_URL } from '@/lib/constants';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL;
   const now = new Date().toISOString();
 
@@ -28,7 +28,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.8,
   }));
 
-  const allNews = getAllNews();
+  const allNews = await getAllNews();
   const newsPages: MetadataRoute.Sitemap = allNews.map((item) => ({
     url: `${baseUrl}/news/${item.slug}`,
     lastModified: item.fetchedAt,

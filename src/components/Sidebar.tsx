@@ -2,8 +2,8 @@ import Link from 'next/link';
 import { getAllTags } from '@/lib/news';
 import { CATEGORY_LIST } from '@/lib/constants';
 
-export default function Sidebar() {
-  const tags = getAllTags().slice(0, 20);
+export default async function Sidebar() {
+  const tags = (await getAllTags()).slice(0, 20);
 
   return (
     <aside className="space-y-6">

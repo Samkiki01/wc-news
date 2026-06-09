@@ -7,8 +7,8 @@ import RelatedNews from '@/components/RelatedNews';
 
 export const revalidate = 3600;
 
-export function generateStaticParams() {
-  const slugs = getAllSlugs();
+export async function generateStaticParams() {
+  const slugs = await getAllSlugs();
   return slugs.map((slug) => ({ slug }));
 }
 
@@ -18,14 +18,14 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const item = getNewsBySlug(slug);
+  const item = await getNewsBySlug(slug);
   if (!item) return { title: '新闻未找到' };
   return generateNewsMetadata(item);
 }
 
 export default async function NewsDetailPage({ params }: Props) {
   const { slug } = await params;
-  const item = getNewsBySlug(slug);
+  const item = await getNewsBySlug(slug);
 
   if (!item) {
     notFound();

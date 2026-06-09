@@ -2,8 +2,8 @@ import type { NewsItem } from '@/lib/types';
 import { getRelatedNews } from '@/lib/news';
 import NewsCard from './NewsCard';
 
-export default function RelatedNews({ current }: { current: NewsItem }) {
-  const related = getRelatedNews(current, 3);
+export default async function RelatedNews({ current }: { current: NewsItem }) {
+  const related = await getRelatedNews(current, 3);
 
   if (related.length === 0) return null;
 

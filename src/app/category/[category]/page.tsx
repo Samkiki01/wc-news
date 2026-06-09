@@ -36,7 +36,7 @@ export default async function CategoryPage({ params }: Props) {
     notFound();
   }
 
-  const items = getNewsByCategory(category as Category);
+  const items = await getNewsByCategory(category as Category);
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">

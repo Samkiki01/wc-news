@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ results: [] });
   }
 
-  const results = searchNews(trimmed);
+  const results = await searchNews(trimmed);
 
   const lightResults = results.map((item) => ({
     id: item.id,

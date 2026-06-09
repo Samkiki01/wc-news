@@ -1,15 +1,19 @@
 /**
  * 新闻抓取脚本
- * 每小时由 Vercel Cron 触发
+ * 每小时由 Vercel Cron 触发，也支持本地运行
  *
- * 流程: RSS解析 → 去重 → 分类 → 写入 JSON
+ * 流程: RSS解析 → 去重 → 分类 → 写入 Blob Storage (或本地文件)
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { put, list, del } from '@vercel/blob';
 
 const RSS_URL = 'https://news.google.com/rss/search?q=world+cup+2026+fifa&hl=en-US&gl=US&ceid=US:en';
 const DATA_DIR = path.join(process.cwd(), 'data', 'news');
+const NEWS_PREFIX = 'news/';
+const INDEX_KEY = 'news-index.json';
+const MAX_ARTICLES = 200; // Keep only the latest 200 articles
 
 interface RawArticle {
   title: string;
@@ -33,6 +37,83 @@ interface NewsItem {
   tags: string[];
   publishedAt: string;
   fetchedAt: string;
+}
+
+const useBlob = !!process.env.BLOB_READ_WRITE_TOKEN;
+
+// ---------- Blob Storage Helpers ----------
+
+async function getExistingIdsBlob(): Promise<{ ids: Set<string>; items: NewsItem[] }> {
+  const items: NewsItem[] = [];
+  let cursor: string | undefined;
+
+  do {
+    const result = await list({ prefix: NEWS_PREFIX, cursor, limit: 100 });
+    for (const blob of result.blobs) {
+      if (blob.pathname.endsWith('.json') && blob.pathname !== INDEX_KEY) {
+        try {
+          const resp = await fetch(blob.url);
+          const item = (await resp.json()) as NewsItem;
+          items.push(item);
+        } catch { /* skip */ }
+      }
+    }
+    cursor = result.cursor;
+  } while (cursor);
+
+  items.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+  return { ids: new Set(items.map((i) => i.id)), items };
+}
+
+async function saveToBlob(item: NewsItem): Promise<void> {
+  const key = `${NEWS_PREFIX}${item.id}.json`;
+  await put(key, JSON.stringify(item), {
+    access: 'public',
+    contentType: 'application/json',
+  });
+}
+
+async function saveIndexBlob(items: NewsItem[]): Promise<void> {
+  const index = {
+    ids: items.map((item) => item.id),
+    lastUpdated: new Date().toISOString(),
+  };
+  await put(INDEX_KEY, JSON.stringify(index), {
+    access: 'public',
+    contentType: 'application/json',
+  });
+}
+
+async function cleanupOldBlobs(items: NewsItem[]): Promise<void> {
+  // Delete articles beyond MAX_ARTICLES
+  const toDelete = items.slice(MAX_ARTICLES);
+  for (const item of toDelete) {
+    const key = `${NEWS_PREFIX}${item.id}.json`;
+    try { await del(key); } catch { /* skip */ }
+  }
+}
+
+// ---------- Filesystem Helpers (local dev fallback) ----------
+
+function getExistingIdsFS(): { ids: Set<string>; items: NewsItem[] } {
+  if (!fs.existsSync(DATA_DIR)) return { ids: new Set(), items: [] };
+
+  const files = fs.readdirSync(DATA_DIR).filter((f) => f.endsWith('.json'));
+  const items: NewsItem[] = [];
+  for (const file of files) {
+    try {
+      const raw = fs.readFileSync(path.join(DATA_DIR, file), 'utf-8');
+      items.push(JSON.parse(raw) as NewsItem);
+    } catch { /* skip */ }
+  }
+  items.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+  return { ids: new Set(items.map((i) => i.id)), items };
+}
+
+function saveToFS(item: NewsItem): void {
+  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+  const filePath = path.join(DATA_DIR, `${item.id}.json`);
+  fs.writeFileSync(filePath, JSON.stringify(item, null, 2), 'utf-8');
 }
 
 // ---------- RSS Parsing ----------
@@ -156,23 +237,14 @@ function extractTags(title: string, content: string): string[] {
 // ---------- Main ----------
 
 async function main() {
-  console.log(`[${new Date().toISOString()}] Starting news fetch...`);
+  console.log(`[${new Date().toISOString()}] Starting news fetch... (storage: ${useBlob ? 'Blob' : 'FS'})`);
 
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
+  // Load existing data
+  const { ids: existingIds, items: existingItems } = useBlob
+    ? await getExistingIdsBlob()
+    : getExistingIdsFS();
 
-  // Load existing IDs for dedup
-  const existingIds = new Set<string>();
-  for (const file of fs.readdirSync(DATA_DIR)) {
-    if (file.endsWith('.json')) {
-      try {
-        const raw = fs.readFileSync(path.join(DATA_DIR, file), 'utf-8');
-        const item = JSON.parse(raw) as NewsItem;
-        existingIds.add(item.id);
-      } catch { /* skip */ }
-    }
-  }
+  console.log(`Existing articles: ${existingIds.size}`);
 
   // Fetch RSS
   console.log('Fetching Google News RSS...');
@@ -186,7 +258,7 @@ async function main() {
   }
 
   const now = new Date();
-  let newCount = 0;
+  let allItems = [...existingItems];
 
   for (const article of articles) {
     const date = new Date(article.pubDate);
@@ -215,13 +287,29 @@ async function main() {
       fetchedAt: now.toISOString(),
     };
 
-    const filePath = path.join(DATA_DIR, `${id}.json`);
-    fs.writeFileSync(filePath, JSON.stringify(item, null, 2), 'utf-8');
+    if (useBlob) {
+      await saveToBlob(item);
+    } else {
+      saveToFS(item);
+    }
+
+    existingIds.add(id);
+    allItems.unshift(item);
     console.log(`  + ${id}`);
-    newCount++;
   }
 
-  console.log(`Done. Added ${newCount} new articles. Total: ${existingIds.size + newCount}`);
+  // Sort and trim
+  allItems.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+
+  if (useBlob) {
+    await cleanupOldBlobs(allItems);
+    if (allItems.length > 0) {
+      await saveIndexBlob(allItems.slice(0, MAX_ARTICLES));
+    }
+  }
+
+  const newCount = existingIds.size - (useBlob ? (await getExistingIdsBlob()).items.length : getExistingIdsFS().items.length);
+  console.log(`Done. Total articles: ${allItems.length}`);
 }
 
 main().catch((err) => {

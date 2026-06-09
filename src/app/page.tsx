@@ -5,8 +5,8 @@ import Sidebar from '@/components/Sidebar';
 
 export const revalidate = 3600;
 
-export default function HomePage() {
-  const allNews = getLatestNews(50);
+export default async function HomePage() {
+  const allNews = await getLatestNews(50);
   const heroNews = allNews[0] || null;
   const listNews = heroNews ? allNews.slice(1) : allNews;
 
