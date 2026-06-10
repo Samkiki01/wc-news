@@ -13,6 +13,14 @@ const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models/gemi
 let quotaUsed = 0;
 let quotaResetTime = Date.now();
 
+export interface SecurityFindings {
+  threatsFound: number;
+  suspiciousURLs: string[];
+  suspiciousContent: string[];
+  riskLevel: 'low' | 'medium' | 'high';
+  aiVerdict: string;
+}
+
 export interface GeminiReport {
   agent: 'Gemini AI代理';
   timestamp: string;
@@ -23,6 +31,7 @@ export interface GeminiReport {
     qualityFindings: { good: number; improve: number; poor: number };
     categoryInsights: Record<string, string>;
     missingKeywords: string[];
+    security: SecurityFindings;
   };
   model: string;
 }
@@ -78,7 +87,7 @@ export async function geminiAgentRun(allNews: NewsItem[]): Promise<GeminiReport>
       agent: 'Gemini AI代理',
       timestamp: new Date().toISOString(),
       quotaUsed: 0,
-      analyses: { trends: '', seoStrategy: [], qualityFindings: { good: 0, improve: 0, poor: 0 }, categoryInsights: {}, missingKeywords: [] },
+      analyses: { trends: '', seoStrategy: [], qualityFindings: { good: 0, improve: 0, poor: 0 }, categoryInsights: {}, missingKeywords: [], security: { threatsFound: 0, suspiciousURLs: [], suspiciousContent: [], riskLevel: 'low', aiVerdict: '' } },
       model: 'gemini-2.5-flash-lite (未连接 — 需要 GEMINI_API_KEY)',
     };
   }
@@ -114,23 +123,53 @@ ${batch.map((a, j) => `${i + j + 1}. ${a.title.slice(0, 80)}`).join('\n')}`;
 ${catArticles.map((a, i) => `${i + 1}. ${a.title.slice(0, 80)}`).join('\n')}`);
   });
 
-  // ---- Task 5: Content gap analysis (1 call) ----
+  // ---- Task 5: Security threat detection (1 call) ----
+  const urlsSample = allNews.slice(0, 100).map(a => a.sourceUrl).join('\n');
+  const contentSample = allNews.slice(0, 50).map(a =>
+    `${a.title} | ${a.sourceName} | ${a.sourceUrl}`
+  ).join('\n');
+  const securityPrompt = `你是网络安全专家。检查以下世界杯新闻聚合内容是否有安全威胁。分析：
+1. 是否有可疑URL（钓鱼/恶意软件/不合法域名）
+2. 是否有注入攻击内容（XSS/SQL/脚本注入）
+3. 是否有异常来源
+
+新闻列表（标题 | 来源 | URL）：
+${contentSample.slice(0, 2000)}
+
+只输出JSON：{"threats":数量,"suspicious":["可疑项"],"verdict":"安全风险评估，中文20字内"}`;
+
+  // ---- Task 6: Content gap analysis (1 call) ----
   const gapPrompt = `这些中文世界杯相关关键词还未被充分覆盖：${topMissing.slice(0, 10)}
 建议3个最重要的关键词优先覆盖，每个说明原因。用中文，每条一行。`;
 
-  // Run ALL in parallel
+  // Run ALL in parallel (including security)
   const [trends, seoRaw, ...rest] = await Promise.all([
     call(trendPrompt),
     call(seoPrompt),
     ...qualityCalls,
     ...catPrompts,
+    call(securityPrompt),
     call(gapPrompt),
   ]);
 
   // Parse quality results
   const qualityRaw = rest.slice(0, qualityCalls.length);
   const catRaw = rest.slice(qualityCalls.length, qualityCalls.length + 6);
+  const securityRaw = rest[rest.length - 2] || '';
   const gapRaw = rest[rest.length - 1] || '';
+
+  // Parse security results
+  let securityFindings: SecurityFindings = { threatsFound: 0, suspiciousURLs: [], suspiciousContent: [], riskLevel: 'low', aiVerdict: '' };
+  try {
+    const secJson = JSON.parse(securityRaw.replace(/```json|```/g, '').trim());
+    securityFindings = {
+      threatsFound: secJson.threats || 0,
+      suspiciousURLs: secJson.suspicious || [],
+      suspiciousContent: [],
+      riskLevel: secJson.threats > 0 ? 'high' : 'low',
+      aiVerdict: secJson.verdict || '安全',
+    };
+  } catch { /* keep default */ }
 
   let good = 0, improve = 0, poor = 0;
   for (const q of qualityRaw) {
@@ -166,8 +205,51 @@ ${catArticles.map((a, i) => `${i + 1}. ${a.title.slice(0, 80)}`).join('\n')}`);
       qualityFindings: { good, improve, poor },
       categoryInsights,
       missingKeywords: topMissing.split('、').slice(0, 5),
+      security: securityFindings,
     },
     model: 'gemini-2.5-flash-lite (免费, 1500次/天)',
+  };
+}
+
+/** Fast regex security scan — always runs (no API cost) */
+export function fastSecurityScan(allNews: NewsItem[]): SecurityFindings {
+  const suspiciousURLs: string[] = [];
+  const suspiciousContent: string[] = [];
+  const urlBlacklist = ['bit.ly', 'tinyurl', 'goo.gl', 'ow.ly', 'rb.gy', 't.co', 'lnkd.in',
+    '0x', 'eval(', '<script', 'onerror=', 'onload=', 'javascript:', 'data:text/html'];
+
+  for (const item of allNews) {
+    // Check source URL for suspicious patterns
+    const url = item.sourceUrl.toLowerCase();
+    for (const pattern of urlBlacklist) {
+      if (url.includes(pattern)) {
+        suspiciousURLs.push(item.sourceUrl);
+        break;
+      }
+    }
+
+    // Check content for injection attempts
+    const text = (item.title + item.summary + item.content).toLowerCase();
+    for (const pattern of ['<script', 'onerror=', 'javascript:', 'eval(']) {
+      if (text.includes(pattern)) {
+        suspiciousContent.push(item.title.slice(0, 60));
+        break;
+      }
+    }
+
+    // Check for obviously malicious domains
+    if (url.includes('malware') || url.includes('phishing') || url.includes('hack')) {
+      suspiciousURLs.push(item.sourceUrl);
+    }
+  }
+
+  const threatsFound = suspiciousURLs.length + suspiciousContent.length;
+  return {
+    threatsFound,
+    suspiciousURLs: suspiciousURLs.slice(0, 10),
+    suspiciousContent: suspiciousContent.slice(0, 10),
+    riskLevel: threatsFound > 5 ? 'high' : threatsFound > 0 ? 'medium' : 'low',
+    aiVerdict: threatsFound === 0 ? '✅ 未检测到安全威胁' : `⚠️ 发现 ${threatsFound} 个可疑项`,
   };
 }
 
