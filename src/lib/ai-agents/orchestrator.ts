@@ -8,8 +8,6 @@ import { seoAgentRun } from './seo-agent';
 import { curatorAgentRun } from './curator-agent';
 import { trendAgentRun } from './trend-agent';
 import { qualityAgentRun } from './quality-agent';
-import { logError } from '@/lib/maintenance';
-
 export interface AIOrchestratorReport {
   timestamp: string;
   agents: {
@@ -50,7 +48,6 @@ export async function runAllAgents(): Promise<AIOrchestratorReport> {
     totalActions += seo.actions.length;
   } else {
     summary.push('🔍 SEO代理: 运行失败');
-    logError(`SEO agent failed: ${seoReport.reason}`);
   }
 
   // Process Curator agent
@@ -60,7 +57,6 @@ export async function runAllAgents(): Promise<AIOrchestratorReport> {
     totalActions += curator.actions.length;
   } else {
     summary.push('📋 策展代理: 运行失败');
-    logError(`Curator agent failed: ${curatorReport.reason}`);
   }
 
   // Process Trend agent
@@ -74,7 +70,6 @@ export async function runAllAgents(): Promise<AIOrchestratorReport> {
     totalActions += trend.actions.length;
   } else {
     summary.push('📊 趋势代理: 运行失败');
-    logError(`Trend agent failed: ${trendReport.reason}`);
   }
 
   // Process Quality agent
@@ -84,7 +79,6 @@ export async function runAllAgents(): Promise<AIOrchestratorReport> {
     totalActions += quality.actions.length;
   } else {
     summary.push('🛡️ 质量代理: 运行失败');
-    logError(`Quality agent failed: ${qualityReport.reason}`);
   }
 
   console.log(`[AI Orchestrator] Done. ${summary.length} agents, ${totalActions} actions`);
