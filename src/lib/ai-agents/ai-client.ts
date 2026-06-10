@@ -79,83 +79,101 @@ export async function aiCall(
   const temperature = options?.temperature ?? 0.7;
   const timeout = options?.timeout ?? 10000;
 
-  // 判断密钥类型: AIzaSy... = API Key, AQ... = OAuth Token
-  const isOAuth = key.startsWith('AQ.') || key.startsWith('ya29.');
+  // ━━━ 策略: 两种认证方式都尝试，哪个成功用哪个 ━━━
+  // 不根据 key 格式猜测，因为 OAuth token 有时也能当 API key 用
 
-  if (isOAuth) {
-    // OAuth Bearer Token 认证
-    try {
-      const res = await fetch(GEMINI_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${key}`,
-        },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: maxTokens, temperature },
-        }),
-        signal: AbortSignal.timeout(timeout),
-      });
+  let lastStatus = 0;
+  let lastBody = '';
 
-      if (res.ok) {
-        const data = await res.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-        const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) {
-          console.log(`[AI] ✅ #${callCount}/${DAILY_QUOTA} (剩${remaining}) — ${text.slice(0, 40)}`);
-          return text.trim();
-        }
+  // 方式1: API Key 认证 (?key= 参数)
+  try {
+    const res = await fetch(`${GEMINI_URL}?key=${encodeURIComponent(key)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { maxOutputTokens: maxTokens, temperature },
+      }),
+      signal: AbortSignal.timeout(timeout),
+    });
+
+    if (res.ok) {
+      const data = await res.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) {
+        console.log(`[AI] ✅ API-Key认证 #${callCount}/${DAILY_QUOTA} (剩${remaining})`);
+        return text.trim();
       }
-
-      // 429 = 配额超限
-      if (res.status === 429) {
-        console.error(`[AI] ⛔ Gemini 返回429 (配额超限)，今日暂停`);
-        quotaExhausted = true;
-        callCount = DAILY_QUOTA; // 立即标记耗尽
-        return '';
-      }
-
-      // 其他错误
-      const errBody = await res.text().catch(() => '');
-      console.warn(`[AI] Gemini ${res.status}: ${errBody.slice(0, 150)}`);
-    } catch (err) {
-      console.warn(`[AI] 网络/超时: ${String(err).slice(0, 80)}`);
     }
-  } else {
-    // 标准 API Key 认证 (URL参数)
-    try {
-      const res = await fetch(`${GEMINI_URL}?key=${key}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: maxTokens, temperature },
-        }),
-        signal: AbortSignal.timeout(timeout),
-      });
 
-      if (res.ok) {
-        const data = await res.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-        const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) {
-          console.log(`[AI] ✅ #${callCount}/${DAILY_QUOTA} (剩${remaining})`);
-          return text.trim();
-        }
-      }
-
-      if (res.status === 429) {
-        console.error(`[AI] ⛔ Gemini 429 配额超限`);
-        quotaExhausted = true;
-        callCount = DAILY_QUOTA;
-        return '';
-      }
-    } catch {
-      // fall through
+    lastStatus = res.status;
+    // 429 = 配额超限
+    if (res.status === 429) {
+      console.error(`[AI] ⛔ Gemini 429 配额超限`);
+      quotaExhausted = true;
+      callCount = DAILY_QUOTA;
+      return '';
     }
+    // 403/401 才值得尝试 Bearer，其他错误直接返回
+    if (res.status !== 403 && res.status !== 401) {
+      lastBody = await res.text().catch(() => '');
+      console.warn(`[AI] API-Key方式 HTTP ${res.status}: ${lastBody.slice(0, 100)}`);
+      return '';
+    }
+  } catch (err) {
+    // 网络错误也值得尝试 Bearer
+    lastStatus = 0;
+  }
+
+  // 方式2: OAuth Bearer Token 认证
+  try {
+    const res = await fetch(GEMINI_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { maxOutputTokens: maxTokens, temperature },
+      }),
+      signal: AbortSignal.timeout(timeout),
+    });
+
+    if (res.ok) {
+      const data = await res.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) {
+        console.log(`[AI] ✅ Bearer认证 #${callCount}/${DAILY_QUOTA} (剩${remaining})`);
+        return text.trim();
+      }
+    }
+
+    if (res.status === 429) {
+      console.error(`[AI] ⛔ Gemini 429 配额超限`);
+      quotaExhausted = true;
+      callCount = DAILY_QUOTA;
+      return '';
+    }
+
+    lastStatus = res.status;
+    lastBody = await res.text().catch(() => '');
+    console.warn(`[AI] Bearer方式 HTTP ${res.status}: ${lastBody.slice(0, 100)}`);
+  } catch {
+    // 两种方式都失败了
+  }
+
+  // 两种都失败
+  if (lastStatus === 403 || lastStatus === 401) {
+    lastAuthError = `HTTP ${lastStatus}: ${lastBody.slice(0, 200)}`;
+    console.error(`[AI] 🚫 认证失败 (两种方式都返回${lastStatus})`);
   }
 
   return '';
 }
+
+// 追踪最后一次认证错误
+let lastAuthError = '';
 
 // ============================================================
 // 配额查询
@@ -276,6 +294,7 @@ export async function testConnection(): Promise<{
   latencyMs: number;
   quotaUsed: number;
   state: ConnectionState;
+  authMethod?: string;
   error?: string;
 }> {
   const key = process.env.GEMINI_API_KEY;
@@ -285,69 +304,72 @@ export async function testConnection(): Promise<{
     return { ok: false, model: DEFAULT_MODEL, latencyMs: 0, quotaUsed: callCount, state: 'no_key', error: '未设置 GEMINI_API_KEY' };
   }
 
-  // 如果本地计数器认为已耗尽，仍然尝试一次（可能远程配额已重置）
   const prevExhausted = quotaExhausted;
-
   const start = Date.now();
-  const isOAuth = key.startsWith('AQ.') || key.startsWith('ya29.');
 
+  // ━━━ 逐个尝试认证方式 ━━━
+  const body = JSON.stringify({
+    contents: [{ parts: [{ text: '回复OK' }] }],
+    generationConfig: { maxOutputTokens: 10, temperature: 0 },
+  });
+
+  // 方式1: API Key (?key=)
+  try {
+    const res = await fetch(`${GEMINI_URL}?key=${encodeURIComponent(key)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(8000),
+    });
+    const latency = Date.now() - start;
+
+    if (res.ok) {
+      lastConnectionState = 'connected';
+      if (prevExhausted) { quotaExhausted = false; callCount = 0; quotaResetTime = Date.now(); }
+      return { ok: true, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'connected', authMethod: 'API Key' };
+    }
+    if (res.status === 429) {
+      lastConnectionState = 'quota_exhausted';
+      quotaExhausted = true; callCount = DAILY_QUOTA;
+      return { ok: false, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'quota_exhausted', authMethod: 'API Key', error: '配额耗尽(429)，密钥有效' };
+    }
+    // 非403/401的错误 → 不尝试Bearer了
+    if (res.status !== 403 && res.status !== 401) {
+      lastConnectionState = 'unknown_error';
+      const errText = await res.text().catch(() => '');
+      lastErrorDetail = `API-Key HTTP ${res.status}: ${errText.slice(0, 150)}`;
+      return { ok: false, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'unknown_error', authMethod: 'API Key', error: lastErrorDetail };
+    }
+  } catch { /* 网络问题，尝试下一个方式 */ }
+
+  // 方式2: OAuth Bearer
   try {
     const res = await fetch(GEMINI_URL, {
       method: 'POST',
-      headers: isOAuth
-        ? { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }
-        : { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: '回复OK' }] }],
-        generationConfig: { maxOutputTokens: 10, temperature: 0 },
-      }),
-      signal: AbortSignal.timeout(10000),
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+      body,
+      signal: AbortSignal.timeout(8000),
     });
-
     const latency = Date.now() - start;
 
-    // 429 = 配额耗尽
+    if (res.ok) {
+      lastConnectionState = 'connected';
+      if (prevExhausted) { quotaExhausted = false; callCount = 0; quotaResetTime = Date.now(); }
+      return { ok: true, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'connected', authMethod: 'OAuth Bearer' };
+    }
     if (res.status === 429) {
       lastConnectionState = 'quota_exhausted';
-      quotaExhausted = true;
-      callCount = DAILY_QUOTA;
-      return { ok: false, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'quota_exhausted', error: '今日50次配额已用完，密钥有效' };
+      quotaExhausted = true; callCount = DAILY_QUOTA;
+      return { ok: false, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'quota_exhausted', authMethod: 'OAuth Bearer', error: '配额耗尽(429)，密钥有效' };
     }
 
-    // 403/401 = 认证失败
-    if (res.status === 403 || res.status === 401) {
-      lastConnectionState = 'auth_error';
-      const body = await res.text().catch(() => '');
-      lastErrorDetail = body.slice(0, 200);
-      return { ok: false, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'auth_error', error: `认证失败 (${res.status}): ${body.slice(0, 100)}` };
-    }
-
-    // 200 = 成功
-    if (res.ok) {
-      const data = await res.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      lastConnectionState = 'connected';
-
-      // 如果之前以为配额耗尽但现在成功了，重置
-      if (prevExhausted) {
-        quotaExhausted = false;
-        callCount = 0;
-        quotaResetTime = Date.now();
-      }
-
-      return { ok: true, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'connected' };
-    }
-
-    // 其他错误
+    lastConnectionState = 'auth_error';
+    const errText = await res.text().catch(() => '');
+    lastErrorDetail = `Bearer HTTP ${res.status}: ${errText.slice(0, 150)}`;
+    return { ok: false, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'auth_error', authMethod: 'OAuth Bearer', error: lastErrorDetail };
+  } catch {
     lastConnectionState = 'unknown_error';
-    const body = await res.text().catch(() => '');
-    lastErrorDetail = body.slice(0, 200);
-    return { ok: false, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'unknown_error', error: `HTTP ${res.status}: ${body.slice(0, 100)}` };
-
-  } catch (err) {
-    const latency = Date.now() - start;
-    lastConnectionState = 'unknown_error';
-    lastErrorDetail = String(err).slice(0, 100);
-    return { ok: false, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'unknown_error', error: String(err).slice(0, 100) };
+    lastErrorDetail = '两种认证方式均无法连接（网络超时或API不可达）';
+    return { ok: false, model: DEFAULT_MODEL, latencyMs: Date.now() - start, quotaUsed: callCount, state: 'unknown_error', error: lastErrorDetail };
   }
 }
