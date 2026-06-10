@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getNewsById } from '@/lib/news';
 import { generateNewsMetadata, generateNewsJsonLd, generateBreadcrumbJsonLd } from '@/lib/seo';
@@ -7,9 +8,7 @@ import { CATEGORIES } from '@/lib/constants';
 import RelatedNews from '@/components/RelatedNews';
 import SocialShare from '@/components/SocialShare';
 
-// ISR: 1分钟缓存，动态ID按需SSR后缓存
-export const revalidate = 60;
-export const dynamicParams = true;
+export const dynamic = 'force-dynamic';
 
 interface Props { params: Promise<{ id: string }>; }
 
@@ -36,7 +35,7 @@ export default async function NewsDetailPage({ params }: Props) {
     <div className="max-w-3xl mx-auto px-5 py-10">
       {/* Breadcrumb */}
       <nav className="text-xs text-gray-400 mb-8 flex items-center gap-1.5">
-        <a href="/" className="hover:text-gray-700">首页</a>
+        <Link href="/" className="hover:text-gray-700">首页</Link>
         <span className="text-gray-300">/</span>
         <a href={`/category/${item.category}`} className="hover:text-gray-700">{cat?.name}</a>
         <span className="text-gray-300">/</span>
