@@ -3,7 +3,8 @@ import { NewsCardFeatured } from '@/components/NewsCard';
 import NewsGrid from '@/components/NewsList';
 import Sidebar from '@/components/Sidebar';
 
-export const dynamic = 'force-dynamic';
+// ISR: 5分钟静态缓存，后台增量更新，瞬间加载
+export const revalidate = 300;
 
 export default async function HomePage() {
   const allNews = await getLatestNews(30);

@@ -7,7 +7,8 @@ import { CATEGORIES } from '@/lib/constants';
 import RelatedNews from '@/components/RelatedNews';
 import SocialShare from '@/components/SocialShare';
 
-export const dynamic = 'force-dynamic';
+// ISR: 1分钟缓存，后台更新，秒开
+export const revalidate = 60;
 
 interface Props { params: Promise<{ id: string }>; }
 

@@ -70,9 +70,9 @@ let _cached: NewsItem[] | null = null;
 let _cacheTime = 0;
 let _pending: Promise<NewsItem[]> | null = null;
 
-// Smart cache: adjusts TTL based on article volume changes
+// Smart cache: 5min default (matches ISR), extends when stable
 let _lastArticleCount = 0;
-let _cacheTTL = 120_000; // 2 min default, adjusts dynamically
+let _cacheTTL = 300_000; // 5 min default
 
 /** Smart cache clearing based on article volume */
 export function clearNewsCache(): void {
@@ -133,7 +133,7 @@ async function doFetch(urls: string[]): Promise<NewsItem[]> {
     const batch = urls.slice(i, i + BATCH);
     const results = await Promise.allSettled(
       batch.map(async (url) => {
-        const resp = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        const resp = await fetch(url, { signal: AbortSignal.timeout(2000) });
         if (!resp.ok) return [];
         return parseRSS(await resp.text());
       })
@@ -285,12 +285,29 @@ function extractTags(title: string, content: string): string[] {
 
 async function resolve(): Promise<NewsItem[]> {
   const ttl = smartCacheTTL(_cached?.length || 0);
+  // 缓存新鲜 → 秒返
   if (_cached && Date.now() - _cacheTime < ttl) return _cached;
+  // 正在抓取 → 等结果
   if (_pending) return _pending;
+  // 有旧缓存 → 先返回旧的，后台异步更新
+  if (_cached) {
+    doFetch(RUNTIME_FEEDS).then(items => {
+      smartCacheTTL(items.length);
+      _cached = items; _cacheTime = Date.now();
+    }).catch(() => {}); // 失败保留旧缓存
+    return _cached;
+  }
 
-  _pending = doFetch(RUNTIME_FEEDS).then(items => {
-    smartCacheTTL(items.length); // Adjust TTL based on new count
+  // 无缓存 → 抓取，8秒超时
+  _pending = Promise.race([
+    doFetch(RUNTIME_FEEDS),
+    new Promise<NewsItem[]>((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000)),
+  ]).then(items => {
+    smartCacheTTL(items.length);
     _cached = items; _cacheTime = Date.now(); _pending = null; return items;
+  }).catch(() => {
+    _pending = null;
+    return fsNews(); // 超时→降级到本地文件
   });
   return _pending;
 }
