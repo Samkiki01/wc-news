@@ -238,6 +238,35 @@ export function shouldRunAI(minQuota = 1): boolean {
 }
 
 // ============================================================
+// 连接状态追踪
+// ============================================================
+
+type ConnectionState = 'no_key' | 'quota_exhausted' | 'auth_error' | 'connected' | 'unknown_error';
+let lastConnectionState: ConnectionState = 'no_key';
+let lastErrorDetail = '';
+
+/** 获取真实连接状态（区分密钥问题 vs 配额问题） */
+export function getConnectionState(): {
+  state: ConnectionState;
+  label: string;
+  icon: string;
+  description: string;
+} {
+  switch (lastConnectionState) {
+    case 'no_key':
+      return { state: 'no_key', label: '未配置密钥', icon: '🔑', description: '需要在 Vercel 环境变量中设置 GEMINI_API_KEY' };
+    case 'quota_exhausted':
+      return { state: 'quota_exhausted', label: '配额已用完（密钥正常）', icon: '⏳', description: `今日50次已用完，明天自动重置。密钥验证通过。` };
+    case 'auth_error':
+      return { state: 'auth_error', label: '密钥验证失败', icon: '🚫', description: lastErrorDetail || 'OAuth Token 可能已过期，请重新获取' };
+    case 'connected':
+      return { state: 'connected', label: '已连接', icon: '✅', description: 'Gemini API 正常工作' };
+    default:
+      return { state: 'unknown_error', label: '连接异常', icon: '⚠️', description: lastErrorDetail || '未知错误，请稍后重试' };
+  }
+}
+
+// ============================================================
 // 连接测试
 // ============================================================
 
@@ -246,21 +275,79 @@ export async function testConnection(): Promise<{
   model: string;
   latencyMs: number;
   quotaUsed: number;
+  state: ConnectionState;
   error?: string;
 }> {
   const key = process.env.GEMINI_API_KEY;
-  if (!key) return { ok: false, model: DEFAULT_MODEL, latencyMs: 0, quotaUsed: callCount, error: '未设置 GEMINI_API_KEY' };
-  if (quotaExhausted) return { ok: false, model: DEFAULT_MODEL, latencyMs: 0, quotaUsed: callCount, error: '今日配额已耗尽' };
+
+  if (!key) {
+    lastConnectionState = 'no_key';
+    return { ok: false, model: DEFAULT_MODEL, latencyMs: 0, quotaUsed: callCount, state: 'no_key', error: '未设置 GEMINI_API_KEY' };
+  }
+
+  // 如果本地计数器认为已耗尽，仍然尝试一次（可能远程配额已重置）
+  const prevExhausted = quotaExhausted;
 
   const start = Date.now();
-  const result = await aiCall('回复"OK"（只输出这两个字母）', { maxTokens: 10, temperature: 0, timeout: 8000 });
-  const latency = Date.now() - start;
+  const isOAuth = key.startsWith('AQ.') || key.startsWith('ya29.');
 
-  return {
-    ok: result.includes('OK'),
-    model: DEFAULT_MODEL,
-    latencyMs: latency,
-    quotaUsed: callCount,
-    error: result.includes('OK') ? undefined : result ? `异常响应: ${result.slice(0, 50)}` : '无响应',
-  };
+  try {
+    const res = await fetch(GEMINI_URL, {
+      method: 'POST',
+      headers: isOAuth
+        ? { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }
+        : { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: '回复OK' }] }],
+        generationConfig: { maxOutputTokens: 10, temperature: 0 },
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+
+    const latency = Date.now() - start;
+
+    // 429 = 配额耗尽
+    if (res.status === 429) {
+      lastConnectionState = 'quota_exhausted';
+      quotaExhausted = true;
+      callCount = DAILY_QUOTA;
+      return { ok: false, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'quota_exhausted', error: '今日50次配额已用完，密钥有效' };
+    }
+
+    // 403/401 = 认证失败
+    if (res.status === 403 || res.status === 401) {
+      lastConnectionState = 'auth_error';
+      const body = await res.text().catch(() => '');
+      lastErrorDetail = body.slice(0, 200);
+      return { ok: false, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'auth_error', error: `认证失败 (${res.status}): ${body.slice(0, 100)}` };
+    }
+
+    // 200 = 成功
+    if (res.ok) {
+      const data = await res.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      lastConnectionState = 'connected';
+
+      // 如果之前以为配额耗尽但现在成功了，重置
+      if (prevExhausted) {
+        quotaExhausted = false;
+        callCount = 0;
+        quotaResetTime = Date.now();
+      }
+
+      return { ok: true, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'connected' };
+    }
+
+    // 其他错误
+    lastConnectionState = 'unknown_error';
+    const body = await res.text().catch(() => '');
+    lastErrorDetail = body.slice(0, 200);
+    return { ok: false, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'unknown_error', error: `HTTP ${res.status}: ${body.slice(0, 100)}` };
+
+  } catch (err) {
+    const latency = Date.now() - start;
+    lastConnectionState = 'unknown_error';
+    lastErrorDetail = String(err).slice(0, 100);
+    return { ok: false, model: DEFAULT_MODEL, latencyMs: latency, quotaUsed: callCount, state: 'unknown_error', error: String(err).slice(0, 100) };
+  }
 }

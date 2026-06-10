@@ -5,7 +5,7 @@ import { runHealthCheck, autoFix, getMaintenanceState } from '@/lib/maintenance'
 import { analyzeSEO, getTrendingKeywords, getKeywordGapAnalysis } from '@/lib/seo-auto';
 import { runAllAgents, getRunCount, getLastReport } from '@/lib/ai-agents/orchestrator';
 import { getQuotaUsed } from '@/lib/ai-agents/gemini-agent';
-import { getAIProvider, aiCall } from '@/lib/ai-agents/ai-client';
+import { getAIProvider, testConnection, getConnectionState, getQuotaStatus } from '@/lib/ai-agents/ai-client';
 import { getPingHistory } from '@/lib/auto-ping';
 import { getDedupStats, getDedupHealthReport } from '@/lib/dedup';
 
@@ -82,42 +82,37 @@ export async function GET(request: NextRequest) {
 
   if (action === 'gemini-status') {
     const provider = getAIProvider();
-
-    // Live test via aiCall
-    let liveTest: { ok: boolean; error?: string; response?: string } = { ok: false };
-    if (provider.configured) {
-      try {
-        const result = await aiCall('Say "OK" in Chinese (just the word)');
-        if (result) {
-          liveTest = { ok: true, response: result.trim() };
-        } else {
-          liveTest = { ok: false, error: 'API 返回空响应' };
-        }
-      } catch (e) {
-        liveTest = { ok: false, error: String(e).slice(0, 100) };
-      }
-    }
-
+    const connResult = await testConnection();
+    const connState = getConnectionState();
+    const quota = getQuotaStatus();
     const lastReport = getLastReport();
-    const quota = getQuotaUsed();
 
     return NextResponse.json({
-      connected: liveTest.ok,
-      liveTestOk: liveTest.ok,
-      liveTestResponse: liveTest.response,
-      liveTestError: liveTest.error || null,
+      // 新状态字段 — 区分密钥问题 vs 配额问题
+      state: connState.state,
+      stateLabel: connState.label,
+      stateIcon: connState.icon,
+      stateDescription: connState.description,
+      connected: connResult.ok,
+      liveTestOk: connResult.ok,
+      liveTestResponse: connResult.ok ? 'OK' : null,
+      liveTestError: connResult.error || null,
       hasKey: provider.configured,
       keyPreview: provider.provider,
-      model: provider.configured ? `${provider.provider} - ${provider.model}` : '未配置',
+      authType: provider.authType,
+      model: provider.model,
       lastRun: lastReport?.timestamp || null,
-      quotaUsed: quota,
-      quotaLimit: 1500,
-      quotaPercent: Math.round((quota / 1500) * 100),
+      quotaUsed: quota.used,
+      quotaLimit: quota.limit,
+      quotaRemaining: quota.remaining,
+      quotaPercent: quota.percentUsed,
+      quotaExhausted: quota.exhausted,
+      quotaResetsAt: quota.resetsAt,
       analyses: lastReport?.agents?.gemini?.configured ? { hasData: true } : null,
       pipeline: null,
       agentsSummary: lastReport?.summary || [],
       runCount: getRunCount(),
-      errors: liveTest.ok ? [] : [liveTest.error || '未知错误'],
+      errors: connResult.error ? [connResult.error] : [],
     });
   }
 
