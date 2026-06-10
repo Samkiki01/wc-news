@@ -67,10 +67,28 @@ export async function GET(request: NextRequest) {
       quotaUsed: quota,
       quotaLimit: 1500,
       quotaPercent: Math.round((quota / 1500) * 100),
-      analyses: lastReport ? null : null, // Will be populated by cron
-      pipeline: null, // Pipeline runs every 6h
+      analyses: lastReport?.agents?.gemini?.configured ? { hasData: true } : null,
+      pipeline: null,
       agentsSummary: lastReport?.summary || [],
+      runCount: getRunCount(),
       errors: [],
+    });
+  }
+
+  if (action === 'gemini-run-now') {
+    if (!isAdmin(request)) {
+      return NextResponse.json({ success: false, error: '需要管理员密钥' }, { status: 401 });
+    }
+    clearNewsCache();
+    const report = await runAllAgents();
+    const seo = await analyzeSEO();
+    revalidatePath('/', 'layout');
+    return NextResponse.json({
+      success: true,
+      message: 'Gemini 已运行完成',
+      gemini: report.agents.gemini,
+      seo: { score: seo.healthScore, coverage: seo.keywordCoverage },
+      summary: report.summary,
     });
   }
 

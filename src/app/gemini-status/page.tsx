@@ -71,7 +71,11 @@ export default function GeminiStatusPage() {
             {status.model} · 最后运行: {status.lastRun ? new Date(status.lastRun).toLocaleString('zh-CN') : '等待中...'}
           </p>
         </div>
-        <button onClick={fetchStatus} className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">🔄 刷新</button>
+        <div className="flex gap-2">
+          <button onClick={fetchStatus} className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">🔄 刷新</button>
+          <button onClick={async () => { setLoading(true); try { const r = await fetch('/api/admin?action=gemini-run-now&key=admin2026'); const d = await r.json(); if (d.success) { setTimeout(fetchStatus, 3000); } else { setError(d.error); } } catch(e) { setError(String(e)); } setLoading(false); }} className="px-4 py-2 text-sm bg-green-600 text-white hover:bg-green-700 rounded-lg transition-colors">▶️ 立即运行</button>
+          <a href="/admin?key=admin2026" className="px-4 py-2 text-sm text-gray-400 hover:text-gray-600 rounded-lg transition-colors">🔑 管理</a>
+        </div>
       </div>
 
       {/* Quota Bar */}
