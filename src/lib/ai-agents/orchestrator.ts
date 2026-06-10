@@ -17,7 +17,7 @@ export interface AIOrchestratorReport {
     curator: { topArticles: number; avgScore: number; sources: number };
     trend: { hotTopics: number; emergingTopics: number };
     quality: { checked: number; duplicates: number; lowQuality: number };
-    gemini: { configured: boolean; recsCount: number; quotaUsed?: number };
+    gemini: { configured: boolean; recsCount: number };
   };
   summary: string[];
   totalActions: number;
@@ -88,9 +88,9 @@ export async function runAllAgents(): Promise<AIOrchestratorReport> {
   // Process Gemini agent
   const gemini = geminiReport.status === 'fulfilled' ? geminiReport.value : null;
   if (gemini) {
-    const trendText = gemini.semanticAnalysis.topTrend.slice(0, 60);
-    summary.push(`🧠 Gemini: ${trendText}...`);
-    totalActions += gemini.seoRecommendations.length;
+    const trendText = gemini.analyses.trends.slice(0, 60);
+    summary.push(`🧠 Gemini: ${trendText || '分析完成'}...`);
+    totalActions += gemini.analyses.seoStrategy.length;
   } else {
     summary.push('🧠 Gemini: 未连接 (需要 GEMINI_API_KEY)');
   }
@@ -104,7 +104,7 @@ export async function runAllAgents(): Promise<AIOrchestratorReport> {
       curator: curator ? { topArticles: curator.topArticles, avgScore: curator.avgRelevanceScore, sources: curator.sourceDiversity } : { topArticles: 0, avgScore: 0, sources: 0 },
       trend: trend ? { hotTopics: trend.hotTopics.length, emergingTopics: trend.emergingTopics.length } : { hotTopics: 0, emergingTopics: 0 },
       quality: quality ? { checked: quality.totalChecked, duplicates: quality.duplicatesFound, lowQuality: quality.lowQualityFound } : { checked: 0, duplicates: 0, lowQuality: 0 },
-      gemini: gemini ? { configured: true, recsCount: gemini.analyses.seoStrategy.length, quotaUsed: gemini.quotaUsed } : { configured: false, recsCount: 0, quotaUsed: 0 },
+      gemini: gemini ? { configured: true, recsCount: gemini.analyses.seoStrategy.length } : { configured: false, recsCount: 0 },
     },
     summary,
     totalActions,
