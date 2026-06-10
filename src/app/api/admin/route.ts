@@ -56,13 +56,48 @@ export async function GET(request: NextRequest) {
   }
 
   if (action === 'gemini-status') {
+    const key = process.env.GEMINI_API_KEY;
+    const hasKey = !!key;
+
+    // Live test: actually ping Gemini to confirm it works
+    let liveTest: { ok: boolean; error?: string; response?: string } = { ok: false };
+    if (hasKey) {
+      try {
+        const testRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${key}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: 'Say "Gemini OK" in Chinese' }] }],
+              generationConfig: { maxOutputTokens: 10 },
+            }),
+            signal: AbortSignal.timeout(5000),
+          }
+        );
+        if (testRes.ok) {
+          const data = await testRes.json() as any;
+          liveTest = { ok: true, response: data.candidates?.[0]?.content?.parts?.[0]?.text || 'OK' };
+        } else {
+          const errText = await testRes.text();
+          liveTest = { ok: false, error: `HTTP ${testRes.status}: ${errText.slice(0, 100)}` };
+        }
+      } catch (e) {
+        liveTest = { ok: false, error: String(e).slice(0, 100) };
+      }
+    }
+
     const lastReport = getLastReport();
-    const connected = !!process.env.GEMINI_API_KEY;
     const quota = getQuotaUsed();
 
     return NextResponse.json({
-      connected,
-      model: connected ? 'gemini-2.5-flash-lite (免费)' : '未配置',
+      connected: liveTest.ok,
+      liveTestOk: liveTest.ok,
+      liveTestResponse: liveTest.response,
+      liveTestError: liveTest.error || null,
+      hasKey,
+      keyPreview: hasKey ? `${key!.slice(0, 6)}...${key!.slice(-4)}` : '未设置',
+      model: hasKey ? 'gemini-2.5-flash-lite (免费)' : '未配置',
       lastRun: lastReport?.timestamp || null,
       quotaUsed: quota,
       quotaLimit: 1500,
@@ -71,7 +106,7 @@ export async function GET(request: NextRequest) {
       pipeline: null,
       agentsSummary: lastReport?.summary || [],
       runCount: getRunCount(),
-      errors: [],
+      errors: liveTest.ok ? [] : [liveTest.error || '未知错误'],
     });
   }
 

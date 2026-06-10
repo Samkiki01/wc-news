@@ -4,6 +4,11 @@ import { useState, useEffect, useCallback } from 'react';
 
 interface GeminiStatus {
   connected: boolean;
+  liveTestOk: boolean;
+  liveTestResponse: string;
+  liveTestError: string | null;
+  hasKey: boolean;
+  keyPreview: string;
   model: string;
   lastRun: string | null;
   quotaUsed: number;
@@ -61,15 +66,23 @@ export default function GeminiStatusPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
             🧠 Gemini 状态
-            {status.connected ? (
-              <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-normal">运行中</span>
+            {status.liveTestOk ? (
+              <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-normal">已连接</span>
+            ) : status.hasKey ? (
+              <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-normal">密钥错误</span>
             ) : (
-              <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-normal">未连接</span>
+              <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-normal">未配置</span>
             )}
           </h1>
           <p className="text-sm text-gray-400 mt-1">
-            {status.model} · 最后运行: {status.lastRun ? new Date(status.lastRun).toLocaleString('zh-CN') : '等待中...'}
+            {status.model} · 密钥: {status.keyPreview} · 最后运行: {status.lastRun ? new Date(status.lastRun).toLocaleString('zh-CN') : '等待整点触发...'}
           </p>
+          {status.liveTestResponse && (
+            <p className="text-xs text-green-600 mt-1">✅ 实时测试: "{status.liveTestResponse}"</p>
+          )}
+          {status.liveTestError && (
+            <p className="text-xs text-red-500 mt-1">❌ 实时测试失败: {status.liveTestError}</p>
+          )}
         </div>
         <div className="flex gap-2">
           <button onClick={fetchStatus} className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">🔄 刷新</button>
