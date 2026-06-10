@@ -8,7 +8,7 @@ const GROQ_API = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_MODEL = 'llama-3.3-70b-versatile'; // Free on Groq
 
 // Gemini: fallback
-const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent';
+const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
 
 let callCount = 0;
 let resetTime = Date.now();
@@ -97,7 +97,7 @@ export function getAIProvider(): { provider: string; model: string; configured: 
     return { provider: 'Groq', model: GROQ_MODEL, configured: true };
   }
   if (process.env.GEMINI_API_KEY) {
-    return { provider: 'Gemini', model: 'gemini-2.5-flash-lite', configured: true };
+    return { provider: 'Gemini', model: 'gemini-1.5-flash', configured: true };
   }
   return { provider: 'None', model: '', configured: false };
 }
