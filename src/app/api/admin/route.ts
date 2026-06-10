@@ -3,7 +3,8 @@ import { revalidatePath } from 'next/cache';
 import { clearNewsCache, getSiteStatus, getAllNews } from '@/lib/news';
 import { runHealthCheck, autoFix, getMaintenanceState } from '@/lib/maintenance';
 import { analyzeSEO, getTrendingKeywords, getKeywordGapAnalysis } from '@/lib/seo-auto';
-import { runAllAgents, getRunCount } from '@/lib/ai-agents/orchestrator';
+import { runAllAgents, getRunCount, getLastReport } from '@/lib/ai-agents/orchestrator';
+import { getQuotaUsed } from '@/lib/ai-agents/gemini-agent';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -52,6 +53,25 @@ export async function GET(request: NextRequest) {
   if (action === 'ai') {
     const report = await runAllAgents();
     return NextResponse.json({ success: true, aiAgents: report, runCount: getRunCount() });
+  }
+
+  if (action === 'gemini-status') {
+    const lastReport = getLastReport();
+    const connected = !!process.env.GEMINI_API_KEY;
+    const quota = getQuotaUsed();
+
+    return NextResponse.json({
+      connected,
+      model: connected ? 'gemini-2.5-flash-lite (免费)' : '未配置',
+      lastRun: lastReport?.timestamp || null,
+      quotaUsed: quota,
+      quotaLimit: 1500,
+      quotaPercent: Math.round((quota / 1500) * 100),
+      analyses: lastReport ? null : null, // Will be populated by cron
+      pipeline: null, // Pipeline runs every 6h
+      agentsSummary: lastReport?.summary || [],
+      errors: [],
+    });
   }
 
   // Admin-only actions

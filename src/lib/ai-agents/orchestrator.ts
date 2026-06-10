@@ -98,7 +98,7 @@ export async function runAllAgents(): Promise<AIOrchestratorReport> {
 
   console.log(`[AI Orchestrator] Done. ${summary.length} agents, ${totalActions} actions`);
 
-  return {
+  _lastReport = {
     timestamp: new Date().toISOString(),
     agents: {
       seo: seo ? { coverage: seo.coverage, missingCount: seo.missingCount, actions: seo.actions.length } : { coverage: 0, missingCount: 0, actions: 0 },
@@ -110,8 +110,11 @@ export async function runAllAgents(): Promise<AIOrchestratorReport> {
     summary,
     totalActions,
   };
+
+  return _lastReport!;
 }
 
-export function getRunCount() {
-  return runCount;
-}
+let _lastReport: AIOrchestratorReport | null = null;
+
+export function getLastReport() { return _lastReport; }
+export function getRunCount() { return runCount; }
