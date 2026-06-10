@@ -6,6 +6,7 @@ interface HealthData {
   status: string; articleCount: number; lastArticleTime: string;
   categories: Record<string, number>; rssFeedsWorking: boolean;
   recentErrors: string[]; autoFixAttempts: number; uptime: number; recommendations: string[];
+  performance?: { avgFetchTimeMs: number; isFast: boolean; cacheHitRate: string; pageLoadGrade: string };
 }
 interface SEOData {
   healthScore: number; keywordCoverage: number; missingKeywords: string[];
@@ -86,6 +87,17 @@ function AdminDashboard() {
           <div className={`border rounded-xl p-4 ${health.status === 'healthy' ? 'border-green-200 bg-green-50' : 'border-yellow-200 bg-yellow-50'}`}>
             <h3 className={`font-bold ${health.status === 'healthy' ? 'text-green-700' : 'text-yellow-700'} mb-2`}>{health.status === 'healthy' ? '✅ 健康' : '⚠️ 注意'}</h3>
             <p className="text-xs text-gray-600">运行: {Math.floor(health.uptime / 3600)}h · RSS: {health.rssFeedsWorking ? '✅' : '❌'} · 分类: {Object.keys(health.categories).length}个</p>
+            {health.performance && (
+              <div className="flex items-center gap-2 mt-2 pt-2 border-t border-gray-200">
+                <span className={`text-xs px-1.5 py-0.5 rounded font-bold ${
+                  health.performance.pageLoadGrade === 'A' ? 'bg-green-100 text-green-700' :
+                  health.performance.pageLoadGrade === 'B' ? 'bg-blue-100 text-blue-700' :
+                  health.performance.pageLoadGrade === 'C' ? 'bg-yellow-100 text-yellow-700' :
+                  'bg-red-100 text-red-700'
+                }`}>⚡{health.performance.pageLoadGrade}</span>
+                <span className="text-xs text-gray-400">{health.performance.avgFetchTimeMs}ms · {health.performance.cacheHitRate}</span>
+              </div>
+            )}
           </div>
         )}
         {dedup && (

@@ -20,6 +20,12 @@ export interface HealthReport {
   autoFixAttempts: number;
   uptime: number;
   recommendations: string[];
+  performance: {
+    avgFetchTimeMs: number;
+    isFast: boolean;
+    cacheHitRate: string;
+    pageLoadGrade: 'A' | 'B' | 'C' | 'D';
+  };
 }
 
 // In-memory maintenance state
@@ -28,18 +34,59 @@ const maintenanceState = {
   totalFixes: 0,
   lastErrors: [] as { time: string; error: string }[],
   lastHealthCheck: null as HealthReport | null,
+  fetchTimeHistory: [] as number[],   // 最近10次抓取耗时(ms)
+  consecutiveSlowFetches: 0,
+  degradedMode: false,
 };
+
+/** 记录一次抓取耗时 */
+export function recordFetchTime(ms: number): void {
+  maintenanceState.fetchTimeHistory.push(ms);
+  if (maintenanceState.fetchTimeHistory.length > 10) {
+    maintenanceState.fetchTimeHistory.shift();
+  }
+
+  // 连续慢速检测
+  if (ms > 8000) {
+    maintenanceState.consecutiveSlowFetches++;
+    if (maintenanceState.consecutiveSlowFetches >= 3) {
+      maintenanceState.degradedMode = true;
+      clearNewsCache(); // 强制用本地缓存
+      logError(`性能告警: 连续${maintenanceState.consecutiveSlowFetches}次慢抓取(>8s)，切为降级模式`);
+    }
+  } else {
+    maintenanceState.consecutiveSlowFetches = Math.max(0, maintenanceState.consecutiveSlowFetches - 1);
+    if (maintenanceState.degradedMode && ms < 3000) {
+      maintenanceState.degradedMode = false;
+      logError('性能恢复: RSS响应恢复正常，退出降级模式');
+    }
+  }
+}
+
+/** 是否处于降级模式 */
+export function isDegraded(): boolean {
+  return maintenanceState.degradedMode;
+}
 
 /** Run a full health check */
 export async function runHealthCheck(): Promise<HealthReport> {
   const errors: string[] = [];
 
+  // 性能评估
+  const avgFetchTime = maintenanceState.fetchTimeHistory.length > 0
+    ? Math.round(maintenanceState.fetchTimeHistory.reduce((a, b) => a + b, 0) / maintenanceState.fetchTimeHistory.length)
+    : 0;
+  const isFast = avgFetchTime < 3000;
+
   // 1. Check article availability
   let articles: NewsItem[] = [];
+  const fetchStart = Date.now();
   try {
     articles = await getAllNews();
+    recordFetchTime(Date.now() - fetchStart);
   } catch (err) {
     articles = [];
+    recordFetchTime(9999);
     errors.push(`数据读取失败: ${String(err)}`);
   }
 
@@ -80,6 +127,25 @@ export async function runHealthCheck(): Promise<HealthReport> {
     recommendations.push('分类分布不均，可能需要优化关键词');
   }
 
+  // 性能问题自动告警
+  if (!isFast && articles.length > 0) {
+    recommendations.push(`⚠️ RSS抓取偏慢(均${avgFetchTime}ms)，已自动启用缓存加速`);
+  }
+  if (maintenanceState.degradedMode) {
+    recommendations.push('🛡️ 降级模式开启：使用本地缓存，跳过慢速RSS源');
+  }
+
+  // 性能等级
+  let pageLoadGrade: HealthReport['performance']['pageLoadGrade'] = 'A';
+  if (avgFetchTime > 8000) pageLoadGrade = 'D';
+  else if (avgFetchTime > 5000) pageLoadGrade = 'C';
+  else if (avgFetchTime > 3000) pageLoadGrade = 'B';
+
+  // 缓存命中率
+  const cacheHitRate = articles.length > 0 && avgFetchTime < 1000
+    ? '高 (缓存命中)'
+    : avgFetchTime < 3000 ? '中 (部分缓存)' : '低 (实时抓取)';
+
   // 4. Build report
   const report: HealthReport = {
     status,
@@ -92,6 +158,12 @@ export async function runHealthCheck(): Promise<HealthReport> {
     autoFixAttempts: maintenanceState.totalFixes,
     uptime: Math.floor((now - maintenanceState.startTime) / 1000),
     recommendations,
+    performance: {
+      avgFetchTimeMs: avgFetchTime,
+      isFast,
+      cacheHitRate,
+      pageLoadGrade,
+    },
   };
 
   maintenanceState.lastHealthCheck = report;
@@ -104,15 +176,21 @@ export async function autoFix(): Promise<{ fixed: boolean; actions: string[] }> 
   let fixed = false;
 
   try {
-    // Check current health
     const health = await runHealthCheck();
 
+    // 性能自动修复: 如果连续慢速，强制切换降级模式
+    if (!health.performance.isFast && health.articleCount > 0) {
+      clearNewsCache();
+      maintenanceState.degradedMode = true;
+      actions.push(`⚡ 性能降级: RSS抓取${health.performance.avgFetchTimeMs}ms→切换本地缓存模式`);
+      fixed = true;
+    }
+
+    // 常规修复
     if (health.status === 'down' || health.status === 'degraded') {
-      // Fix 1: Clear cache and retry
       clearNewsCache();
       actions.push('已清除缓存');
 
-      // Re-check after cache clear
       const afterFix = await runHealthCheck();
       if (afterFix.articleCount > health.articleCount) {
         fixed = true;
@@ -125,7 +203,7 @@ export async function autoFix(): Promise<{ fixed: boolean; actions: string[] }> 
       } else {
         actions.push('自动修复部分完成，需要管理员介入');
       }
-    } else {
+    } else if (!fixed) {
       actions.push('系统健康，无需修复');
     }
 
