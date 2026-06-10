@@ -69,6 +69,44 @@ let _cached: NewsItem[] | null = null;
 let _cacheTime = 0;
 let _pending: Promise<NewsItem[]> | null = null;
 
+// Smart cache: adjusts TTL based on article volume changes
+let _lastArticleCount = 0;
+let _cacheTTL = 120_000; // 2 min default, adjusts dynamically
+
+/** Smart cache clearing based on article volume */
+export function clearNewsCache(): void {
+  _cached = null;
+  _cacheTime = 0;
+  _pending = null;
+  // Reset TTL when manually cleared (cron or admin action)
+  _cacheTTL = 60_000;
+}
+
+/** Smart cache invalidation — auto-adjusts based on freshness need */
+function smartCacheTTL(currentCount: number): number {
+  const delta = Math.abs(currentCount - _lastArticleCount);
+  _lastArticleCount = currentCount;
+
+  if (delta > 500) {
+    // Massive influx of new articles → aggressive clearing
+    _cacheTTL = 15_000;  // 15 seconds
+  } else if (delta > 100) {
+    // Significant change → fast refresh
+    _cacheTTL = 30_000;  // 30 seconds
+  } else if (delta > 20) {
+    // Moderate update → normal refresh
+    _cacheTTL = 60_000;  // 1 minute
+  } else if (delta > 5) {
+    // Small update → relaxed
+    _cacheTTL = 120_000; // 2 minutes
+  } else {
+    // Stable → long cache
+    _cacheTTL = Math.min(_cacheTTL + 10_000, 300_000); // Gradually extend up to 5 min
+  }
+
+  return _cacheTTL;
+}
+
 // ---------- Filesystem fallback ----------
 
 function fsNews(): NewsItem[] {
@@ -223,10 +261,12 @@ function extractTags(title: string, content: string): string[] {
 export function clearNewsCache(): void { _cached = null; _cacheTime = 0; _pending = null; }
 
 async function resolve(): Promise<NewsItem[]> {
-  if (_cached && Date.now() - _cacheTime < 120_000) return _cached;
+  const ttl = smartCacheTTL(_cached?.length || 0);
+  if (_cached && Date.now() - _cacheTime < ttl) return _cached;
   if (_pending) return _pending;
 
   _pending = doFetch(RUNTIME_FEEDS).then(items => {
+    smartCacheTTL(items.length); // Adjust TTL based on new count
     _cached = items; _cacheTime = Date.now(); _pending = null; return items;
   });
   return _pending;
