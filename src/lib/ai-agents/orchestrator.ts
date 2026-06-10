@@ -8,6 +8,8 @@ import { seoAgentRun } from './seo-agent';
 import { curatorAgentRun } from './curator-agent';
 import { trendAgentRun } from './trend-agent';
 import { qualityAgentRun } from './quality-agent';
+import { geminiAgentRun } from './gemini-agent';
+export { geminiAgentRun };
 export interface AIOrchestratorReport {
   timestamp: string;
   agents: {
@@ -30,12 +32,13 @@ export async function runAllAgents(): Promise<AIOrchestratorReport> {
   // Fetch current news once for all agents
   const allNews = await getAllNews();
 
-  // Run all agents in parallel
-  const [seoReport, curatorReport, trendReport, qualityReport] = await Promise.allSettled([
+  // Run all agents in parallel (Gemini included if key configured)
+  const [seoReport, curatorReport, trendReport, qualityReport, geminiReport] = await Promise.allSettled([
     seoAgentRun(allNews),
     curatorAgentRun(allNews),
     trendAgentRun(allNews),
     qualityAgentRun(allNews),
+    geminiAgentRun(allNews),
   ]);
 
   const summary: string[] = [];
@@ -81,6 +84,16 @@ export async function runAllAgents(): Promise<AIOrchestratorReport> {
     summary.push('🛡️ 质量代理: 运行失败');
   }
 
+  // Process Gemini agent
+  const gemini = geminiReport.status === 'fulfilled' ? geminiReport.value : null;
+  if (gemini) {
+    const trendText = gemini.semanticAnalysis.topTrend.slice(0, 60);
+    summary.push(`🧠 Gemini: ${trendText}...`);
+    totalActions += gemini.seoRecommendations.length;
+  } else {
+    summary.push('🧠 Gemini: 未连接 (需要 GEMINI_API_KEY)');
+  }
+
   console.log(`[AI Orchestrator] Done. ${summary.length} agents, ${totalActions} actions`);
 
   return {
@@ -90,6 +103,7 @@ export async function runAllAgents(): Promise<AIOrchestratorReport> {
       curator: curator ? { topArticles: curator.topArticles, avgScore: curator.avgRelevanceScore, sources: curator.sourceDiversity } : { topArticles: 0, avgScore: 0, sources: 0 },
       trend: trend ? { hotTopics: trend.hotTopics.length, emergingTopics: trend.emergingTopics.length } : { hotTopics: 0, emergingTopics: 0 },
       quality: quality ? { checked: quality.totalChecked, duplicates: quality.duplicatesFound, lowQuality: quality.lowQualityFound } : { checked: 0, duplicates: 0, lowQuality: 0 },
+      gemini: gemini ? { configured: true, recsCount: gemini.seoRecommendations.length } : { configured: false, recsCount: 0 },
     },
     summary,
     totalActions,
