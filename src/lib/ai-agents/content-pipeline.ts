@@ -144,11 +144,12 @@ async function filterContent(item: { title: string; summary: string; content: st
   }
 }
 
-/** 主流水线：处理一批文章 */
+/** 主流水线：处理一批文章（配额感知 — 仅3篇,≤6次调用） */
 export async function runContentPipeline(articles: NewsItem[]): Promise<PipelineReport> {
   let processed = 0, passed = 0, rejected = 0, quotaUsed = 0;
   const details: PipelineReport['details'] = [];
-  const topArticles = articles.slice(0, 20); // Process top 20 articles
+  const MAX_ARTICLES = 3; // 严格限制: 仅处理3篇（适配50次/天配额）
+  const topArticles = articles.slice(0, MAX_ARTICLES);
 
   for (const item of topArticles) {
     // Skip already processed

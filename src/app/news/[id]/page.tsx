@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getNewsById } from '@/lib/news';
-import { generateNewsMetadata, generateNewsJsonLd } from '@/lib/seo';
+import { generateNewsMetadata, generateNewsJsonLd, generateBreadcrumbJsonLd } from '@/lib/seo';
+import { SITE_URL } from '@/lib/constants';
 import { CATEGORIES } from '@/lib/constants';
 import RelatedNews from '@/components/RelatedNews';
 
@@ -101,6 +102,11 @@ export default async function NewsDetailPage({ params }: Props) {
 
       {/* Structured Data */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(generateBreadcrumbJsonLd([
+        { name: '首页', url: SITE_URL },
+        { name: cat?.name || item.category, url: `${SITE_URL}/category/${item.category}` },
+        { name: item.title.slice(0, 30), url: `${SITE_URL}/news/${item.id}` },
+      ])) }} />
     </div>
   );
 }

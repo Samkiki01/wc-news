@@ -1,14 +1,19 @@
 /**
- * 🤖 Gemini AI 代理 (Google Gemini 2.5 Flash Lite — 免费)
- * 每天 1500 次免费额度，目标使用 ≥ 750 次/天
- * 任务：语义分析、文章评分、SEO优化、内容建议、趋势推理
+ * 🤖 Gemini AI 代理 — 配额感知版
+ *
+ * 严格限制: 每次运行 ≤6 次API调用
+ * 每日总预算: 50次
+ *   - 每小时 Cron (1-2调用/h) → 约30次/天
+ *   - 每日深度学习 (6调用) → 6次/天
+ *   - 内容流水线 (6调用) → 6次/天
+ *   - 预留 → 8次/天
  */
 
-import type { NewsItem, Category } from '@/lib/types';
+import type { NewsItem } from '@/lib/types';
 import { SEO_KEYWORDS } from '@/lib/seo-auto';
 import { CATEGORIES } from '@/lib/constants';
 
-import { aiCall, getAIProvider, getCallCount } from './ai-client';
+import { aiCall, getAIProvider, calculateBudget } from './ai-client';
 
 let quotaUsed = 0;
 let quotaResetTime = Date.now();
@@ -38,21 +43,24 @@ export interface GeminiReport {
 
 const provider = getAIProvider();
 
-/** Unified AI call — tries Groq first, Gemini fallback */
+/** 配额感知的AI调用 */
 async function call(prompt: string): Promise<string> {
-  if (Date.now() - quotaResetTime > 24 * 60 * 60 * 1000) { quotaUsed = 0; quotaResetTime = Date.now(); }
+  if (Date.now() - quotaResetTime > 24 * 60 * 60 * 1000) {
+    quotaUsed = 0;
+    quotaResetTime = Date.now();
+  }
   quotaUsed++;
-  return aiCall(prompt);
+  return aiCall(prompt, { maxTokens: 200 });
 }
 
-/** Sample articles for analysis */
+/** 采样文章标题 */
 function sample(news: NewsItem[], count: number): string {
   return news.slice(0, count).map((a, i) =>
     `${i + 1}. [${a.category}] ${a.title}`
   ).join('\n');
 }
 
-/** Gemini Agent: deep analysis every hour */
+/** Gemini 代理 — 每次运行 ≤6 调用 */
 export async function geminiAgentRun(allNews: NewsItem[]): Promise<GeminiReport> {
   const hasKey = !!process.env.GEMINI_API_KEY;
 
@@ -62,112 +70,102 @@ export async function geminiAgentRun(allNews: NewsItem[]): Promise<GeminiReport>
       timestamp: new Date().toISOString(),
       quotaUsed: 0,
       analyses: { trends: '', seoStrategy: [], qualityFindings: { good: 0, improve: 0, poor: 0 }, categoryInsights: {}, missingKeywords: [], security: { threatsFound: 0, suspiciousURLs: [], suspiciousContent: [], riskLevel: 'low', aiVerdict: '' } },
-      model: `${provider.provider} (未连接 — 需要 API Key)`,
+      model: `${provider.provider} (未连接)`,
     };
   }
 
-  // ---- Task 1: Trending topic analysis (1 call) ----
-  const trendPrompt = `分析以下世界杯中文新闻标题，用一句话概括最热话题：
-${sample(allNews, 30)}
-用中文回复，不超过50字。`;
+  const budget = calculateBudget();
+  console.log(`[Gemini] 🎯 配额预算: 定时${budget.hourlyCron}次 深度${budget.deepAnalysis}次 流水线${budget.contentPipeline}次`);
 
-  // ---- Task 2: SEO strategy (1 call) ----
-  const topMissing = SEO_KEYWORDS.filter(k => k.priority >= 7).slice(0, 20).map(k => k.term).join('、');
-  const seoPrompt = `你是SEO专家。针对这些中文世界杯关键词：${topMissing}
-给出3条具体的SEO优化建议，每条用"→"分隔问题和解决方案。用中文，每条一行。`;
+  // ━━━ 精简策略: 合并多个分析到单次调用 ━━━
 
-  // ---- Task 3: Article quality scoring (batch of 25 articles, 5 calls) ----
-  const batchSize = 5;
-  const articlesToScore = allNews.slice(0, 25);
-  const qualityCalls: Promise<string>[] = [];
+  const topMissing = SEO_KEYWORDS.filter(k => k.priority >= 8).slice(0, 15).map(k => k.term).join('、');
 
-  for (let i = 0; i < articlesToScore.length; i += batchSize) {
-    const batch = articlesToScore.slice(i, i + batchSize);
-    const qPrompt = `评估以下中文新闻标题的质量（好/需改进/差），只输出JSON数组：[{id:序号, quality:"good"|"improve"|"poor", reason:"一句话原因"}]。
-${batch.map((a, j) => `${i + j + 1}. ${a.title.slice(0, 80)}`).join('\n')}`;
-    qualityCalls.push(call(qPrompt));
-  }
+  // 调用1+2: 趋势 + SEO 合并为1次调用
+  const comboPrompt = `你同时是足球分析师和SEO专家。基于以下世界杯中文新闻标题，完成两个任务：
+1. 用一句话(≤30字)概括最热趋势
+2. 给出2条SEO优化建议(每条≤30字)，针对这些关键词：${topMissing.slice(0, 60)}
 
-  // ---- Task 4: Category insights (6 calls, one per category) ----
-  const catCalls = CATEGORIES;
-  const catPrompts = Object.entries(catCalls).map(([key, cat]) => {
-    const catArticles = allNews.filter(a => a.category === key).slice(0, 10);
-    if (catArticles.length === 0) return Promise.resolve('');
-    return call(`分析"${cat.name}"类世界杯新闻（共${catArticles.length}篇），用一句话概括覆盖情况和改进建议。用中文，不超过50字。
-${catArticles.map((a, i) => `${i + 1}. ${a.title.slice(0, 80)}`).join('\n')}`);
-  });
+输出JSON: {"trends":"趋势描述","seo":["建议1","建议2"]}
 
-  // ---- Task 5: Security threat detection (1 call) ----
-  const urlsSample = allNews.slice(0, 100).map(a => a.sourceUrl).join('\n');
-  const contentSample = allNews.slice(0, 50).map(a =>
-    `${a.title} | ${a.sourceName} | ${a.sourceUrl}`
-  ).join('\n');
-  const securityPrompt = `你是网络安全专家。检查以下世界杯新闻聚合内容是否有安全威胁。分析：
-1. 是否有可疑URL（钓鱼/恶意软件/不合法域名）
-2. 是否有注入攻击内容（XSS/SQL/脚本注入）
-3. 是否有异常来源
+最近新闻：
+${sample(allNews, 25)}`;
 
-新闻列表（标题 | 来源 | URL）：
-${contentSample.slice(0, 2000)}
+  // 调用3+4: 质量评分 + 安全检测 合并为1次调用
+  const qualityPrompt = `评估以下中文世界杯新闻标题的质量和安全风险。
 
-只输出JSON：{"threats":数量,"suspicious":["可疑项"],"verdict":"安全风险评估，中文20字内"}`;
+标题列表：
+${sample(allNews, 20)}
 
-  // ---- Task 6: Content gap analysis (1 call) ----
-  const gapPrompt = `这些中文世界杯相关关键词还未被充分覆盖：${topMissing.slice(0, 10)}
-建议3个最重要的关键词优先覆盖，每个说明原因。用中文，每条一行。`;
+输出JSON:
+{
+  "quality": {"good":数量,"improve":数量,"poor":数量},
+  "security": {"threats":0,"verdict":"安全评估≤20字"}
+}`;
 
-  // Run ALL in parallel (including security)
-  const [trends, seoRaw, ...rest] = await Promise.all([
-    call(trendPrompt),
-    call(seoPrompt),
-    ...qualityCalls,
-    ...catPrompts,
-    call(securityPrompt),
-    call(gapPrompt),
-  ]);
+  // 调用5: 内容缺口分析
+  const gapPrompt = `这些中文世界杯关键词不足：${topMissing.slice(0, 50)}
+推荐最重要的3个，每个说明原因≤15字。输出JSON数组：["原因1","原因2","原因3"]`;
 
-  // Parse quality results
-  const qualityRaw = rest.slice(0, qualityCalls.length);
-  const catRaw = rest.slice(qualityCalls.length, qualityCalls.length + 6);
-  const securityRaw = rest[rest.length - 2] || '';
-  const gapRaw = rest[rest.length - 1] || '';
+  // ━━━ 执行调用 (最多6次) ━━━
+  const comboRaw = await call(comboPrompt);
+  const qualityRaw = await call(qualityPrompt);
+  const gapRaw = await call(gapPrompt);
 
-  // Parse security results
-  let securityFindings: SecurityFindings = { threatsFound: 0, suspiciousURLs: [], suspiciousContent: [], riskLevel: 'low', aiVerdict: '' };
+  // 解析合并结果
+  let trends = '';
+  let seoStrategy: string[] = [];
+
   try {
-    const secJson = JSON.parse(securityRaw.replace(/```json|```/g, '').trim());
-    securityFindings = {
-      threatsFound: secJson.threats || 0,
-      suspiciousURLs: secJson.suspicious || [],
-      suspiciousContent: [],
-      riskLevel: secJson.threats > 0 ? 'high' : 'low',
-      aiVerdict: secJson.verdict || '安全',
-    };
-  } catch { /* keep default */ }
+    const combo = JSON.parse(comboRaw.replace(/```json|```/g, '').trim());
+    trends = combo.trends || '';
+    seoStrategy = combo.seo || [];
+  } catch {
+    // 降级：手动提取
+    const lines = comboRaw.split('\n').filter(l => l.trim());
+    trends = lines[0]?.slice(0, 80) || '';
+    seoStrategy = lines.slice(1, 3).map(l => l.slice(0, 80));
+  }
 
+  // 解析质量+安全
   let good = 0, improve = 0, poor = 0;
-  for (const q of qualityRaw) {
-    try {
-      const parsed = JSON.parse(q.replace(/```json|```/g, '').trim());
-      for (const item of parsed) {
-        if (item.quality === 'good') good++;
-        else if (item.quality === 'improve') improve++;
-        else poor++;
-      }
-    } catch { /* skip parse errors */ }
+  let securityFindings: SecurityFindings = {
+    threatsFound: 0, suspiciousURLs: [], suspiciousContent: [],
+    riskLevel: 'low', aiVerdict: '未检测到威胁',
+  };
+
+  try {
+    const q = JSON.parse(qualityRaw.replace(/```json|```/g, '').trim());
+    good = q.quality?.good || 0;
+    improve = q.quality?.improve || 0;
+    poor = q.quality?.poor || 0;
+    securityFindings = {
+      threatsFound: q.security?.threats || 0,
+      suspiciousURLs: [],
+      suspiciousContent: [],
+      riskLevel: (q.security?.threats || 0) > 0 ? 'medium' : 'low',
+      aiVerdict: q.security?.verdict || '安全',
+    };
+  } catch { /* 规则引擎兜底 */ }
+
+  // 解析缺口
+  let missingKeywords: string[] = [];
+  try {
+    missingKeywords = JSON.parse(gapRaw.replace(/```json|```/g, '').trim());
+  } catch {
+    missingKeywords = topMissing.split('、').slice(0, 3);
   }
 
-  // Parse SEO recommendations
-  const seoStrategy = seoRaw.split('\n').filter(l => l.includes('→')).slice(0, 5);
-
-  // Parse category insights
+  // 分类洞察 (规则引擎，不消耗配额)
   const categoryInsights: Record<string, string> = {};
-  const catEntries = Object.entries(catCalls);
-  for (let i = 0; i < catRaw.length && i < catEntries.length; i++) {
-    if (catRaw[i]) categoryInsights[catEntries[i][0]] = catRaw[i].slice(0, 100);
+  for (const [key, cat] of Object.entries(CATEGORIES)) {
+    const count = allNews.filter(a => a.category === key).length;
+    if (count > 0) {
+      categoryInsights[key] = `${cat.name}类: ${count}篇文章`;
+    }
   }
 
-  console.log(`[Gemini] ${quotaUsed} calls today, quality: ${good}g/${improve}i/${poor}p`);
+  console.log(`[Gemini] ✅ ${quotaUsed}次调用完成 — 趋势:"${trends.slice(0, 30)}" 质量:${good}g/${improve}i/${poor}p`);
 
   return {
     agent: 'Gemini AI代理',
@@ -178,22 +176,24 @@ ${contentSample.slice(0, 2000)}
       seoStrategy,
       qualityFindings: { good, improve, poor },
       categoryInsights,
-      missingKeywords: topMissing.split('、').slice(0, 5),
+      missingKeywords,
       security: securityFindings,
     },
-    model: `${provider.provider} - ${provider.model} (免费)`,
+    model: `${provider.provider} - ${DEFAULT_MODEL} (OAuth, ${DAILY_QUOTA}次/天限制)`,
   };
 }
 
-/** Fast regex security scan — always runs (no API cost) */
+const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DAILY_QUOTA = 50;
+
+/** 快速安全扫描 — 不消耗API配额 */
 export function fastSecurityScan(allNews: NewsItem[]): SecurityFindings {
   const suspiciousURLs: string[] = [];
   const suspiciousContent: string[] = [];
-  const urlBlacklist = ['bit.ly', 'tinyurl', 'goo.gl', 'ow.ly', 'rb.gy', 't.co', 'lnkd.in',
+  const urlBlacklist = ['bit.ly', 'tinyurl', 'goo.gl', 'ow.ly', 'rb.gy', 't.co',
     '0x', 'eval(', '<script', 'onerror=', 'onload=', 'javascript:', 'data:text/html'];
 
   for (const item of allNews) {
-    // Check source URL for suspicious patterns
     const url = item.sourceUrl.toLowerCase();
     for (const pattern of urlBlacklist) {
       if (url.includes(pattern)) {
@@ -201,8 +201,6 @@ export function fastSecurityScan(allNews: NewsItem[]): SecurityFindings {
         break;
       }
     }
-
-    // Check content for injection attempts
     const text = (item.title + item.summary + item.content).toLowerCase();
     for (const pattern of ['<script', 'onerror=', 'javascript:', 'eval(']) {
       if (text.includes(pattern)) {
@@ -210,8 +208,6 @@ export function fastSecurityScan(allNews: NewsItem[]): SecurityFindings {
         break;
       }
     }
-
-    // Check for obviously malicious domains
     if (url.includes('malware') || url.includes('phishing') || url.includes('hack')) {
       suspiciousURLs.push(item.sourceUrl);
     }

@@ -5,7 +5,9 @@ import { runHealthCheck, autoFix, getMaintenanceState } from '@/lib/maintenance'
 import { analyzeSEO, getTrendingKeywords, getKeywordGapAnalysis } from '@/lib/seo-auto';
 import { runAllAgents, getRunCount, getLastReport } from '@/lib/ai-agents/orchestrator';
 import { getQuotaUsed } from '@/lib/ai-agents/gemini-agent';
-import { getAIProvider, getCallCount, aiCall } from '@/lib/ai-agents/ai-client';
+import { getAIProvider, aiCall } from '@/lib/ai-agents/ai-client';
+import { getPingHistory } from '@/lib/auto-ping';
+import { getDedupStats, getDedupHealthReport } from '@/lib/dedup';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,6 +33,28 @@ export async function GET(request: NextRequest) {
   if (action === 'health') {
     const health = await runHealthCheck();
     return NextResponse.json({ success: true, health });
+  }
+
+  if (action === 'ping') {
+    const history = getPingHistory();
+    return NextResponse.json({
+      success: true,
+      history,
+      lastPing: history[0] || null,
+      totalPings: history.length,
+    });
+  }
+
+  if (action === 'dedup') {
+    const dedupStats = getDedupStats();
+    const health = getDedupHealthReport();
+    return NextResponse.json({
+      success: true,
+      engine: '6层查重引擎',
+      stats: dedupStats,
+      health,
+      summary: `查重率: ${health.dedupRate}, 索引: ${health.indexSize}篇, 状态: ${health.status}`,
+    });
   }
 
   if (action === 'seo') {

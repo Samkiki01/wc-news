@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { NewsItem, Category } from './types';
+import { dedupBatch, reindexAll, getDedupStats } from './dedup';
 
 const DATA_DIR = path.join(process.cwd(), 'data', 'news');
 
@@ -122,7 +123,7 @@ function fsNews(): NewsItem[] {
 // ---------- RSS Fetch ----------
 
 async function doFetch(urls: string[]): Promise<NewsItem[]> {
-  const all: NewsItem[] = [];
+  const raw: NewsItem[] = [];
   const seen = new Set<string>();
   const BATCH = 5; // Fetch 5 feeds in parallel
 
@@ -141,7 +142,8 @@ async function doFetch(urls: string[]): Promise<NewsItem[]> {
     for (const r of results) {
       if (r.status === 'fulfilled') {
         for (const a of r.value) {
-          if (!seen.has(a.id)) { seen.add(a.id); all.push(a); }
+          // 第1层快速预检: 精确ID去重（避免相同RSS源交叉重复）
+          if (!seen.has(a.id)) { seen.add(a.id); raw.push(a); }
         }
       }
     }
@@ -150,9 +152,32 @@ async function doFetch(urls: string[]): Promise<NewsItem[]> {
     if (i + BATCH < urls.length) await new Promise(r => setTimeout(r, 20));
   }
 
+  // ━━━ 多层查重: 对初始去重后的文章运行完整6层检测 ━━━
+  const dedupResult = dedupBatch(raw);
+  const all = dedupResult.unique;
+
+  // 记录查重结果
+  const totalDups = dedupResult.duplicates.length + dedupResult.replaced.length;
+  if (totalDups > 0) {
+    console.log(`[News] 🔍 查重引擎: ${raw.length}篇原始 → ${all.length}篇唯一, 剔除${totalDups}篇重复 (${dedupResult.stats.totalDiscarded}累计丢弃)`);
+    for (const dup of dedupResult.duplicates.slice(0, 5)) {
+      console.log(`  ❌ 重复: "${dup.item.title.slice(0, 60)}" — ${dup.reason}`);
+    }
+    for (const rep of dedupResult.replaced.slice(0, 3)) {
+      console.log(`  🔄 替换: ${rep.oldId.slice(0, 30)} → "${rep.newItem.title.slice(0, 40)}" — ${rep.reason}`);
+    }
+  }
+
   all.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
-  console.log(`[News] ${all.length} articles from ${urls.length} feeds`);
+  console.log(`[News] ${all.length} articles from ${urls.length} feeds (${totalDups} duplicates filtered)`);
+
   if (all.length === 0) return fsNews();
+
+  // 构建查重索引（首次或缓存刷新后重建）
+  if (getDedupStats().totalChecked < raw.length) {
+    reindexAll(all);
+  }
+
   return all;
 }
 
