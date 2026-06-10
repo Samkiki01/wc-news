@@ -48,10 +48,9 @@ async function callGemini(prompt: string): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return '';
 
-  try {
-    const res = await fetch(`${GEMINI_API}?key=${key}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+  const tryCall = async (url: string, headers: Record<string, string>) => {
+    const res = await fetch(url, {
+      method: 'POST', headers,
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: { maxOutputTokens: 300, temperature: 0.7 },
@@ -61,9 +60,22 @@ async function callGemini(prompt: string): Promise<string> {
     if (!res.ok) return '';
     const data = await res.json() as any;
     return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  } catch {
-    return '';
-  }
+  };
+
+  try {
+    // Method 1: API key in URL (AIzaSy... format)
+    let result = await tryCall(`${GEMINI_API}?key=${key}`, { 'Content-Type': 'application/json' });
+    if (result) return result;
+
+    // Method 2: OAuth Bearer token (AQ.Ab8... format)
+    result = await tryCall(GEMINI_API, {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${key}`,
+    });
+    if (result) return result;
+  } catch { /* fall through */ }
+
+  return '';
 }
 
 /** Main call: tries Groq first, falls back to Gemini */
