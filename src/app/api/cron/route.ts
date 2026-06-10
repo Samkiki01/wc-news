@@ -30,8 +30,11 @@ export async function GET() {
     }
 
     // Step 3: Run ALL AI agents
-    results.push('[AI代理] 启动全部AI代理...');
-    const aiReport = await runAllAgents();
+    // Gemini only runs once per day (at 00:00 UTC) to stay within 20-50 quota
+    const hour = new Date().getUTCHours();
+    const runGemini = hour === 0 && !!(process.env.GEMINI_API_KEY);
+    results.push(`[AI代理] 启动代理 (Gemini: ${runGemini ? '是' : '跳过，仅规则引擎'})...`);
+    const aiReport = await runAllAgents(runGemini);
     results.push(...aiReport.summary.map(s => `[AI代理] ${s}`));
 
     // Step 4: Content pipeline (every 6 hours)

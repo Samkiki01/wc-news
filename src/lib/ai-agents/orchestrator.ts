@@ -26,21 +26,22 @@ export interface AIOrchestratorReport {
 
 let runCount = 0;
 
-/** Run all AI agents */
-export async function runAllAgents(): Promise<AIOrchestratorReport> {
+/** Run all AI agents. set runGemini=false to skip Gemini (saves quota for non-daily runs) */
+export async function runAllAgents(runGemini = true): Promise<AIOrchestratorReport> {
   runCount++;
   console.log(`[AI Orchestrator] Run #${runCount} starting...`);
 
   // Fetch current news once for all agents
   const allNews = await getAllNews();
 
-  // Run all agents in parallel (Gemini included if key configured)
+  // Run all agents in parallel (Gemini only if quota budget allows)
+  const geminiPromise = runGemini ? geminiAgentRun(allNews) : Promise.resolve(null);
   const [seoReport, curatorReport, trendReport, qualityReport, geminiReport] = await Promise.allSettled([
     seoAgentRun(allNews),
     curatorAgentRun(allNews),
     trendAgentRun(allNews),
     qualityAgentRun(allNews),
-    geminiAgentRun(allNews),
+    geminiPromise,
   ]);
 
   const summary: string[] = [];
@@ -87,16 +88,29 @@ export async function runAllAgents(): Promise<AIOrchestratorReport> {
   }
 
   // Process Gemini agent
-  const gemini = geminiReport.status === 'fulfilled' ? geminiReport.value : null;
-  if (gemini) {
-    const trendText = gemini.analyses.trends.slice(0, 60);
+  if (geminiReport.status === 'fulfilled' && geminiReport.value) {
+    const g = geminiReport.value;
+    const trendText = g.analyses.trends.slice(0, 60);
     summary.push(`🧠 Gemini: ${trendText || '分析完成'}...`);
-    totalActions += gemini.analyses.seoStrategy.length;
+    totalActions += g.analyses.seoStrategy.length;
+    _lastReport = {
+      timestamp: new Date().toISOString(),
+      agents: {
+        seo: seo ? { coverage: seo.coverage, missingCount: seo.missingCount, actions: seo.actions.length } : { coverage: 0, missingCount: 0, actions: 0 },
+        curator: curator ? { topArticles: curator.topArticles, avgScore: curator.avgRelevanceScore, sources: curator.sourceDiversity } : { topArticles: 0, avgScore: 0, sources: 0 },
+        trend: trend ? { hotTopics: trend.hotTopics.length, emergingTopics: trend.emergingTopics.length } : { hotTopics: 0, emergingTopics: 0 },
+        quality: quality ? { checked: quality.totalChecked, duplicates: quality.duplicatesFound, lowQuality: quality.lowQualityFound } : { checked: 0, duplicates: 0, lowQuality: 0 },
+        gemini: { configured: true, recsCount: g.analyses.seoStrategy.length },
+      },
+      summary,
+      totalActions,
+    };
+    return _lastReport!;
+  } else if (!runGemini) {
+    summary.push('🧠 Gemini: ⏸️ 跳过 (明天再跑)');
   } else {
-    summary.push('🧠 Gemini: 未连接 (需要 GEMINI_API_KEY)');
+    summary.push('🧠 Gemini: 未连接');
   }
-
-  console.log(`[AI Orchestrator] Done. ${summary.length} agents, ${totalActions} actions`);
 
   _lastReport = {
     timestamp: new Date().toISOString(),
@@ -105,12 +119,11 @@ export async function runAllAgents(): Promise<AIOrchestratorReport> {
       curator: curator ? { topArticles: curator.topArticles, avgScore: curator.avgRelevanceScore, sources: curator.sourceDiversity } : { topArticles: 0, avgScore: 0, sources: 0 },
       trend: trend ? { hotTopics: trend.hotTopics.length, emergingTopics: trend.emergingTopics.length } : { hotTopics: 0, emergingTopics: 0 },
       quality: quality ? { checked: quality.totalChecked, duplicates: quality.duplicatesFound, lowQuality: quality.lowQualityFound } : { checked: 0, duplicates: 0, lowQuality: 0 },
-      gemini: gemini ? { configured: true, recsCount: gemini.analyses.seoStrategy.length } : { configured: false, recsCount: 0 },
+      gemini: { configured: false, recsCount: 0 },
     },
     summary,
     totalActions,
   };
-
   return _lastReport!;
 }
 
