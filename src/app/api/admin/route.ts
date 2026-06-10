@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { clearNewsCache, getSiteStatus, getAllNews } from '@/lib/news';
 import { runHealthCheck, autoFix, getMaintenanceState } from '@/lib/maintenance';
 import { analyzeSEO, getTrendingKeywords, getKeywordGapAnalysis } from '@/lib/seo-auto';
+import { runAllAgents, getRunCount } from '@/lib/ai-agents/orchestrator';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -48,12 +49,17 @@ export async function GET(request: NextRequest) {
     });
   }
 
+  if (action === 'ai') {
+    const report = await runAllAgents();
+    return NextResponse.json({ success: true, aiAgents: report, runCount: getRunCount() });
+  }
+
   // Admin-only actions
   if (!isAdmin(request)) {
     return NextResponse.json({
       success: false,
       error: '需要管理员密钥。使用 ?key=admin2026 或在请求头设置 x-admin-key',
-      hint: '你仍然可以查看公开状态: /api/admin?action=status',
+      hint: '你仍然可以查看公开状态: /api/admin?action=status | /api/admin?action=seo | /api/admin?action=ai',
     }, { status: 401 });
   }
 
