@@ -9,7 +9,8 @@ import { curatorAgentRun } from './curator-agent';
 import { trendAgentRun } from './trend-agent';
 import { qualityAgentRun } from './quality-agent';
 import { geminiAgentRun } from './gemini-agent';
-export { geminiAgentRun };
+import { runContentPipeline } from './content-pipeline';
+export { geminiAgentRun, runContentPipeline };
 export interface AIOrchestratorReport {
   timestamp: string;
   agents: {
