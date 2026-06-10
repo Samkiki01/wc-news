@@ -258,8 +258,6 @@ function extractTags(title: string, content: string): string[] {
 
 // ---------- Public API ----------
 
-export function clearNewsCache(): void { _cached = null; _cacheTime = 0; _pending = null; }
-
 async function resolve(): Promise<NewsItem[]> {
   const ttl = smartCacheTTL(_cached?.length || 0);
   if (_cached && Date.now() - _cacheTime < ttl) return _cached;
