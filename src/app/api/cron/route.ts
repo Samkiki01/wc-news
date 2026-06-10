@@ -9,6 +9,7 @@ import { pingAllSearchEngines } from '@/lib/auto-ping';
 import { SEO_PAGES } from '@/lib/seo-pages';
 import { getPageContent } from '@/lib/seed-content';
 import { getQuotaStatus, shouldRunAI } from '@/lib/ai-agents/ai-client';
+import { runSelfHeal } from '@/lib/self-heal';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,6 +27,14 @@ export async function GET() {
   const now = Date.now();
 
   try {
+    // ━━━━ 第0步: 全站巡检自愈 ━━━━
+    results.push('🩺 全站巡检...');
+    const healReport = await runSelfHeal();
+    results.push(`   得分:${healReport.healthScore} · ${healReport.ok}OK ${healReport.errors}异常 ${healReport.slow}偏慢`);
+    if (healReport.fixes.length > 0) {
+      results.push(`   🔧 自动修复: ${healReport.fixes.join('; ')}`);
+    }
+
     // ━━━━ 第1步: 健康检查 ━━━━
     results.push('🏥 健康检查...');
     const health = await runHealthCheck();

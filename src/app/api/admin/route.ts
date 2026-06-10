@@ -8,6 +8,7 @@ import { getQuotaUsed } from '@/lib/ai-agents/gemini-agent';
 import { getAIProvider, testConnection, getConnectionState, getQuotaStatus } from '@/lib/ai-agents/ai-client';
 import { getPingHistory } from '@/lib/auto-ping';
 import { getDedupStats, getDedupHealthReport } from '@/lib/dedup';
+import { runSelfHeal, getLastSelfHealReport, getSelfHealStats } from '@/lib/self-heal';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -54,6 +55,27 @@ export async function GET(request: NextRequest) {
       stats: dedupStats,
       health,
       summary: `查重率: ${health.dedupRate}, 索引: ${health.indexSize}篇, 状态: ${health.status}`,
+    });
+  }
+
+  if (action === 'self-heal') {
+    const report = await runSelfHeal();
+    const healStats = getSelfHealStats();
+    return NextResponse.json({
+      success: true,
+      report,
+      stats: healStats,
+      summary: `巡检: ${report.totalChecked}页 · ${report.ok}OK · ${report.errors}异常 · 修复${report.fixes.length}项 · 健康分${report.healthScore}`,
+    });
+  }
+
+  if (action === 'self-heal-status') {
+    const lastReport = getLastSelfHealReport();
+    const stats = getSelfHealStats();
+    return NextResponse.json({
+      success: true,
+      lastReport,
+      stats,
     });
   }
 

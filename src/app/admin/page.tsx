@@ -71,6 +71,7 @@ function AdminDashboard() {
       <div className="flex gap-2 mb-4">
         <button onClick={doRefresh} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700">🔄 刷新数据</button>
         <a href="/api/admin?action=full-check&key=admin2026" target="_blank" className="px-4 py-2 bg-gray-600 text-white rounded-lg text-sm hover:bg-gray-700">🔍 全面检查</a>
+        <a href="/api/admin?action=self-heal" target="_blank" className="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-700">🩺 立即巡检</a>
       </div>
 
       {message && <div className="p-4 bg-gray-50 border rounded-lg text-sm text-gray-700 mb-4">{message}</div>}
