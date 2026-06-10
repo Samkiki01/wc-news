@@ -5,6 +5,7 @@ import { generateNewsMetadata, generateNewsJsonLd, generateBreadcrumbJsonLd } fr
 import { SITE_URL } from '@/lib/constants';
 import { CATEGORIES } from '@/lib/constants';
 import RelatedNews from '@/components/RelatedNews';
+import SocialShare from '@/components/SocialShare';
 
 export const dynamic = 'force-dynamic';
 
@@ -82,8 +83,13 @@ export default async function NewsDetailPage({ params }: Props) {
           </div>
         )}
 
+        {/* Social Share */}
+        <div className="mt-8 pt-6 border-t border-gray-100 flex justify-center">
+          <SocialShare title={item.title} url={`${SITE_URL}/news/${item.id}`} summary={item.summary} />
+        </div>
+
         {/* Read Original CTA */}
-        <div className="mt-10 pt-8 border-t border-gray-100 text-center">
+        <div className="mt-6 pt-6 border-t border-gray-100 text-center">
           <p className="text-xs text-gray-400 mb-3">查看完整报道</p>
           <a
             href={item.sourceUrl}

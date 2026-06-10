@@ -1,8 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  turbopack: { root: __dirname },
   // Enable stale-while-revalidate for dynamic pages
-  // Pages serve cached version while revalidating in background
   experimental: {
     staleTimes: {
       dynamic: 30,     // 30s stale cache for dynamic pages

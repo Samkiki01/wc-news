@@ -24,11 +24,13 @@ export const metadata: Metadata = {
     title: `${SITE_NAME} — 2026 FIFA世界杯中文新闻实时更新`,
     description: SITE_DESCRIPTION,
     url: SITE_URL,
+    images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630 }],
   },
   twitter: {
     card: 'summary_large_image',
     title: SITE_NAME,
     description: SITE_DESCRIPTION,
+    images: [`${SITE_URL}/og-image.png`],
   },
   robots: {
     index: true,
@@ -50,7 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta httpEquiv="X-Frame-Options" content="DENY" />
         <meta httpEquiv="X-Content-Type-Options" content="nosniff" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        <link rel="icon" href="/favicon.ico" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="alternate" type="application/rss+xml" title="世界杯新闻RSS" href="/sitemap.xml" />
       </head>
       <body className="min-h-screen flex flex-col">

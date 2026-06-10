@@ -84,7 +84,12 @@ export default function Footer() {
           <span className="text-green-200/30">|</span>
           <span>全中文</span>
           <span className="text-green-200/30">|</span>
-          <Link href="/sitemap.xml" className="hover:text-green-300 transition-colors">Sitemap</Link>
+          <span className="text-green-200/30">|</span>
+          <a href="/api/rss" target="_blank" className="hover:text-green-300 transition-colors">RSS订阅</a>
+          <span className="text-green-200/30">|</span>
+          <Link href="/about" className="hover:text-green-300 transition-colors">关于</Link>
+          <span className="text-green-200/30">|</span>
+          <Link href="/privacy" className="hover:text-green-300 transition-colors">隐私</Link>
         </div>
       </div>
     </footer>

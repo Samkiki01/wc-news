@@ -1,8 +1,9 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import type { Category } from '@/lib/types';
-import { CATEGORIES } from '@/lib/constants';
+import { CATEGORIES, SITE_URL } from '@/lib/constants';
 import { getNewsByCategory } from '@/lib/news';
+import { generateBreadcrumbJsonLd } from '@/lib/seo';
 import { NewsCardSmall } from '@/components/NewsCard';
 import Sidebar from '@/components/Sidebar';
 
@@ -45,6 +46,17 @@ export default async function CategoryPage({ params }: Props) {
         </div>
         <div className="w-full lg:w-60 shrink-0"><Sidebar /></div>
       </div>
+
+      {/* Breadcrumb Structured Data */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(generateBreadcrumbJsonLd([
+            { name: '首页', url: SITE_URL },
+            { name: cat.name, url: `${SITE_URL}/category/${cat.slug}` },
+          ])),
+        }}
+      />
     </div>
   );
 }
