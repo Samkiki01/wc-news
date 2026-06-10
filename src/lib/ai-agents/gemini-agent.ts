@@ -8,7 +8,7 @@ import type { NewsItem, Category } from '@/lib/types';
 import { SEO_KEYWORDS } from '@/lib/seo-auto';
 import { CATEGORIES } from '@/lib/constants';
 
-const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent';
+import { aiCall, getAIProvider, getCallCount } from './ai-client';
 
 let quotaUsed = 0;
 let quotaResetTime = Date.now();
@@ -36,39 +36,13 @@ export interface GeminiReport {
   model: string;
 }
 
-/** Call Gemini API with retry + quota tracking */
+const provider = getAIProvider();
+
+/** Unified AI call — tries Groq first, Gemini fallback */
 async function call(prompt: string): Promise<string> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return '';
-
-  // Reset quota counter daily
-  if (Date.now() - quotaResetTime > 24 * 60 * 60 * 1000) {
-    quotaUsed = 0;
-    quotaResetTime = Date.now();
-  }
-
-  // Rate limit: max 100 calls/min to be safe
-  if (quotaUsed > 1400) return ''; // Leave buffer
-
-  try {
-    const res = await fetch(`${GEMINI_API}?key=${key}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { maxOutputTokens: 200, temperature: 0.7 },
-      }),
-      signal: AbortSignal.timeout(6000),
-    });
-
-    quotaUsed++;
-
-    if (!res.ok) return '';
-    const data = await res.json() as any;
-    return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  } catch {
-    return '';
-  }
+  if (Date.now() - quotaResetTime > 24 * 60 * 60 * 1000) { quotaUsed = 0; quotaResetTime = Date.now(); }
+  quotaUsed++;
+  return aiCall(prompt);
 }
 
 /** Sample articles for analysis */
@@ -88,7 +62,7 @@ export async function geminiAgentRun(allNews: NewsItem[]): Promise<GeminiReport>
       timestamp: new Date().toISOString(),
       quotaUsed: 0,
       analyses: { trends: '', seoStrategy: [], qualityFindings: { good: 0, improve: 0, poor: 0 }, categoryInsights: {}, missingKeywords: [], security: { threatsFound: 0, suspiciousURLs: [], suspiciousContent: [], riskLevel: 'low', aiVerdict: '' } },
-      model: 'gemini-2.5-flash-lite (未连接 — 需要 GEMINI_API_KEY)',
+      model: `${provider.provider} (未连接 — 需要 API Key)`,
     };
   }
 
@@ -207,7 +181,7 @@ ${contentSample.slice(0, 2000)}
       missingKeywords: topMissing.split('、').slice(0, 5),
       security: securityFindings,
     },
-    model: 'gemini-2.5-flash-lite (免费, 1500次/天)',
+    model: `${provider.provider} - ${provider.model} (免费)`,
   };
 }
 

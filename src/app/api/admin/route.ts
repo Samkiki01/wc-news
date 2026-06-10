@@ -5,6 +5,7 @@ import { runHealthCheck, autoFix, getMaintenanceState } from '@/lib/maintenance'
 import { analyzeSEO, getTrendingKeywords, getKeywordGapAnalysis } from '@/lib/seo-auto';
 import { runAllAgents, getRunCount, getLastReport } from '@/lib/ai-agents/orchestrator';
 import { getQuotaUsed } from '@/lib/ai-agents/gemini-agent';
+import { getAIProvider, getCallCount } from '@/lib/ai-agents/ai-client';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -56,31 +57,17 @@ export async function GET(request: NextRequest) {
   }
 
   if (action === 'gemini-status') {
-    const key = process.env.GEMINI_API_KEY;
-    const hasKey = !!key;
+    const provider = getAIProvider();
 
-    // Live test: actually ping Gemini to confirm it works
+    // Live test via aiCall
     let liveTest: { ok: boolean; error?: string; response?: string } = { ok: false };
-    if (hasKey) {
+    if (provider.configured) {
       try {
-        const testRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${key}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: 'Say "Gemini OK" in Chinese' }] }],
-              generationConfig: { maxOutputTokens: 10 },
-            }),
-            signal: AbortSignal.timeout(5000),
-          }
-        );
-        if (testRes.ok) {
-          const data = await testRes.json() as any;
-          liveTest = { ok: true, response: data.candidates?.[0]?.content?.parts?.[0]?.text || 'OK' };
+        const result = await aiCall('Say "OK" in Chinese (just the word)');
+        if (result) {
+          liveTest = { ok: true, response: result.trim() };
         } else {
-          const errText = await testRes.text();
-          liveTest = { ok: false, error: `HTTP ${testRes.status}: ${errText.slice(0, 100)}` };
+          liveTest = { ok: false, error: 'API 返回空响应' };
         }
       } catch (e) {
         liveTest = { ok: false, error: String(e).slice(0, 100) };
@@ -95,9 +82,9 @@ export async function GET(request: NextRequest) {
       liveTestOk: liveTest.ok,
       liveTestResponse: liveTest.response,
       liveTestError: liveTest.error || null,
-      hasKey,
-      keyPreview: hasKey ? `${key!.slice(0, 6)}...${key!.slice(-4)}` : '未设置',
-      model: hasKey ? 'gemini-2.5-flash-lite (免费)' : '未配置',
+      hasKey: provider.configured,
+      keyPreview: provider.provider,
+      model: provider.configured ? `${provider.provider} - ${provider.model}` : '未配置',
       lastRun: lastReport?.timestamp || null,
       quotaUsed: quota,
       quotaLimit: 1500,

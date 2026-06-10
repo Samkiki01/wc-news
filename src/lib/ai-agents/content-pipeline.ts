@@ -11,7 +11,7 @@
 
 import type { NewsItem, Category } from '@/lib/types';
 
-const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent';
+import { aiCall } from './ai-client';
 
 // Store rewritten articles in memory (persists within function instance)
 const rewrittenCache = new Map<string, RewrittenArticle>();
@@ -44,26 +44,9 @@ export interface PipelineReport {
 // Sensitive word list (basic — Gemini handles semantic filtering)
 const SENSITIVE_WORDS = ['赌博', '色情', '毒品', '枪支', '暴力恐怖'];
 
-async function callGemini(prompt: string): Promise<string> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return '';
-
-  try {
-    const res = await fetch(`${GEMINI_API}?key=${key}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { maxOutputTokens: 400, temperature: 0.8 },
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return '';
-    const data = await res.json() as any;
-    return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  } catch {
-    return '';
-  }
+/** Unified AI call */
+async function callAI(prompt: string): Promise<string> {
+  return aiCall(prompt);
 }
 
 /** 专员一：洗稿改写 */
@@ -79,7 +62,7 @@ async function rewriteArticle(item: NewsItem): Promise<{ title: string; summary:
 原文摘要：${item.summary}
 原文内容：${item.content.replace(/<[^>]*>/g, '').slice(0, 500)}`;
 
-  const result = await callGemini(prompt);
+  const result = await callAI(prompt);
   if (!result) return null;
 
   try {
@@ -103,7 +86,7 @@ async function optimizeSEO(item: { title: string; summary: string; content: stri
 标题：${item.title}
 摘要：${item.summary}`;
 
-  const result = await callGemini(prompt);
+  const result = await callAI(prompt);
   if (!result) return null;
 
   try {
@@ -146,7 +129,7 @@ async function filterContent(item: { title: string; summary: string; content: st
 标题：${item.title}
 摘要：${item.summary}`;
 
-  const result = await callGemini(prompt);
+  const result = await callAI(prompt);
   if (!result) return { passed: fastNotes.length < 3, notes: fastNotes, score: 70 };
 
   try {
