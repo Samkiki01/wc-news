@@ -4,16 +4,66 @@ import type { NewsItem, Category } from './types';
 
 const DATA_DIR = path.join(process.cwd(), 'data', 'news');
 
-// Fast feeds for runtime (7 feeds, ~3s, fits Vercel Hobby 10s limit)
-const RUNTIME_FEEDS = [
+// Core feeds — broad coverage
+const CORE_FEEDS = [
   'https://news.google.com/rss/search?q=世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
   'https://news.google.com/rss/search?q=2026世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
   'https://news.google.com/rss/search?q=足球世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
   'https://news.google.com/rss/search?q=世界杯赛程&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
   'https://news.google.com/rss/search?q=世界杯比分&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯决赛&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯小组赛&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+];
+
+// Keyword-targeted feeds — guarantee SEO keyword coverage on every fetch
+const KEYWORD_FEEDS = [
+  // Star players
   'https://news.google.com/rss/search?q=梅西+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
   'https://news.google.com/rss/search?q=C罗+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=姆巴佩+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=内马尔+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=哈兰德+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=维尼修斯+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=贝林厄姆+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=孙兴慜+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  // Top teams
+  'https://news.google.com/rss/search?q=阿根廷+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=巴西+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=法国+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=英格兰+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=德国+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=西班牙+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=葡萄牙+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=中国足球+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=日本+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=韩国+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  // Analysis & predictions
+  'https://news.google.com/rss/search?q=世界杯预测&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯赔率&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯分析&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯前瞻&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  // Events & highlights
+  'https://news.google.com/rss/search?q=世界杯直播&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯集锦&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯开幕式&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯进球&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  // Off-field
+  'https://news.google.com/rss/search?q=世界杯转会&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯伤病&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯门票&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯场馆&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  // Rankings & stats
+  'https://news.google.com/rss/search?q=世界杯射手榜&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯积分榜&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯大名单&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  // Long-tail question keywords
+  'https://news.google.com/rss/search?q=世界杯+什么时候开始&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=中国队+世界杯&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
+  'https://news.google.com/rss/search?q=世界杯+冠军&hl=zh-CN&gl=CN&ceid=CN:zh-hans',
 ];
+
+// All feeds combined
+const RUNTIME_FEEDS = [...CORE_FEEDS, ...KEYWORD_FEEDS];
 
 let _cached: NewsItem[] | null = null;
 let _cacheTime = 0;
@@ -36,19 +86,34 @@ function fsNews(): NewsItem[] {
 async function doFetch(urls: string[]): Promise<NewsItem[]> {
   const all: NewsItem[] = [];
   const seen = new Set<string>();
+  const BATCH = 5; // Fetch 5 feeds in parallel
 
-  for (let i = 0; i < urls.length; i++) {
-    try {
-      if (i > 0) await new Promise(r => setTimeout(r, 30));
-      const resp = await fetch(urls[i], { signal: AbortSignal.timeout(6000) });
-      if (!resp.ok) continue;
-      for (const a of parseRSS(await resp.text())) {
-        if (!seen.has(a.id)) { seen.add(a.id); all.push(a); }
+  console.log(`[News] Fetching ${urls.length} feeds in batches of ${BATCH}...`);
+
+  for (let i = 0; i < urls.length; i += BATCH) {
+    const batch = urls.slice(i, i + BATCH);
+    const results = await Promise.allSettled(
+      batch.map(async (url) => {
+        const resp = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        if (!resp.ok) return [];
+        return parseRSS(await resp.text());
+      })
+    );
+
+    for (const r of results) {
+      if (r.status === 'fulfilled') {
+        for (const a of r.value) {
+          if (!seen.has(a.id)) { seen.add(a.id); all.push(a); }
+        }
       }
-    } catch {}
+    }
+
+    // Small gap between batches
+    if (i + BATCH < urls.length) await new Promise(r => setTimeout(r, 20));
   }
 
   all.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+  console.log(`[News] ${all.length} articles from ${urls.length} feeds`);
   if (all.length === 0) return fsNews();
   return all;
 }

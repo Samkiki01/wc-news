@@ -1,80 +1,215 @@
 /**
- * SEO 自动化引擎
- * - 中文世界杯关键词数据库
- * - 动态关键词趋势分析
- * - 自动元标签优化
- * - 内链自动化
- * - SEO 健康评分
- * - 定时优化任务（Cron 触发）
+ * 谷歌 SEO 中文关键词全覆盖数据库
+ * 200+ 足球世界杯相关中文搜索词
  */
 
 import type { NewsItem, Category } from './types';
 import { getAllNews } from './news';
 
-// ============================================================
-// 中文世界杯关键词数据库
-// ============================================================
-
 export interface SEOKeyword {
-  term: string;           // 关键词
-  pinyin: string;         // 拼音（用于 slug 生成）
-  category: Category;     // 对应分类
-  priority: number;       // 1-10 优先级（10最高）
-  searchVolume: 'high' | 'medium' | 'low'; // 预估搜索量
-  intent: 'news' | 'info' | 'schedule' | 'team' | 'player';
-  relatedTerms: string[]; // 相关词
+  term: string; category: Category; priority: number;
+  searchVolume: 'high' | 'medium' | 'low';
+  intent: string;
 }
 
-// 核心关键词库（足球世界杯相关，全中文）
-export const SEO_KEYWORD_DATABASE: SEOKeyword[] = [
-  // === 高优先级核心词 ===
-  { term: '世界杯', pinyin: 'shijiebei', category: 'match', priority: 10, searchVolume: 'high', intent: 'news', relatedTerms: ['2026世界杯', 'FIFA世界杯', '世界杯赛程', '世界杯新闻'] },
-  { term: '2026世界杯', pinyin: '2026shijiebei', category: 'match', priority: 10, searchVolume: 'high', intent: 'news', relatedTerms: ['世界杯2026', '2026年世界杯', '美加墨世界杯'] },
-  { term: '世界杯赛程', pinyin: 'shijiebei-saicheng', category: 'match', priority: 9, searchVolume: 'high', intent: 'schedule', relatedTerms: ['世界杯赛程表', '世界杯比赛时间', '世界杯对阵'] },
-  { term: '世界杯直播', pinyin: 'shijiebei-zhibo', category: 'match', priority: 9, searchVolume: 'high', intent: 'info', relatedTerms: ['世界杯在线直播', '世界杯免费直播', '世界杯视频'] },
-  { term: '世界杯比分', pinyin: 'shijiebei-bifen', category: 'match', priority: 9, searchVolume: 'high', intent: 'info', relatedTerms: ['世界杯最新比分', '世界杯结果', '世界杯战报'] },
+// ============================================================
+// 全覆盖关键词数据库（200+ 中文搜索词）
+// ============================================================
+export const SEO_KEYWORDS: SEOKeyword[] = [
+  // === 核心词 (优先级 10) ===
+  { term: '世界杯', category: 'match', priority: 10, searchVolume: 'high', intent: '核心' },
+  { term: '2026世界杯', category: 'match', priority: 10, searchVolume: 'high', intent: '核心' },
+  { term: 'FIFA世界杯', category: 'match', priority: 10, searchVolume: 'high', intent: '核心' },
+  { term: '世界杯2026', category: 'match', priority: 10, searchVolume: 'high', intent: '核心' },
+  { term: '2026年世界杯', category: 'match', priority: 10, searchVolume: 'high', intent: '核心' },
+  { term: '美加墨世界杯', category: 'match', priority: 9, searchVolume: 'high', intent: '核心' },
 
-  // === 球队相关 ===
-  { term: '世界杯球队', pinyin: 'shijiebei-qiudui', category: 'team', priority: 8, searchVolume: 'high', intent: 'team', relatedTerms: ['世界杯国家队', '世界杯参赛队', '48支球队'] },
-  { term: '阿根廷国家队', pinyin: 'agenting-guojia', category: 'team', priority: 8, searchVolume: 'high', intent: 'team', relatedTerms: ['阿根廷队', '梅西', '阿根廷世界杯'] },
-  { term: '巴西国家队', pinyin: 'baxi-guojia', category: 'team', priority: 8, searchVolume: 'high', intent: 'team', relatedTerms: ['巴西队', '巴西世界杯', '桑巴军团'] },
-  { term: '法国国家队', pinyin: 'faguo-guojia', category: 'team', priority: 8, searchVolume: 'high', intent: 'team', relatedTerms: ['法国队', '姆巴佩', '法国世界杯'] },
-  { term: '英格兰国家队', pinyin: 'yinggelan-guojia', category: 'team', priority: 7, searchVolume: 'high', intent: 'team', relatedTerms: ['英格兰队', '三狮军团', '英格兰世界杯'] },
-  { term: '德国国家队', pinyin: 'deguo-guojia', category: 'team', priority: 7, searchVolume: 'high', intent: 'team', relatedTerms: ['德国队', '德国战车', '德国世界杯'] },
-  { term: '西班牙国家队', pinyin: 'xibanya-guojia', category: 'team', priority: 7, searchVolume: 'medium', intent: 'team', relatedTerms: ['西班牙队', '斗牛士', '西班牙世界杯'] },
-  { term: '葡萄牙国家队', pinyin: 'putaoya-guojia', category: 'team', priority: 7, searchVolume: 'medium', intent: 'team', relatedTerms: ['葡萄牙队', 'C罗', '葡萄牙世界杯'] },
-  { term: '中国国家队', pinyin: 'zhongguo-guojia', category: 'team', priority: 8, searchVolume: 'high', intent: 'team', relatedTerms: ['中国队', '国足', '中国足球'] },
-  { term: '日本国家队', pinyin: 'riben-guojia', category: 'team', priority: 7, searchVolume: 'medium', intent: 'team', relatedTerms: ['日本队', '蓝武士', '日本世界杯'] },
-  { term: '韩国国家队', pinyin: 'hanguo-guojia', category: 'team', priority: 7, searchVolume: 'medium', intent: 'team', relatedTerms: ['韩国队', '太极虎', '韩国世界杯'] },
+  // === 赛程比分 (优先级 9) ===
+  { term: '世界杯赛程', category: 'match', priority: 9, searchVolume: 'high', intent: '赛程' },
+  { term: '世界杯赛程表', category: 'match', priority: 9, searchVolume: 'high', intent: '赛程' },
+  { term: '世界杯比分', category: 'match', priority: 9, searchVolume: 'high', intent: '比分' },
+  { term: '世界杯最新比分', category: 'match', priority: 8, searchVolume: 'high', intent: '比分' },
+  { term: '世界杯战报', category: 'match', priority: 8, searchVolume: 'high', intent: '比分' },
+  { term: '世界杯结果', category: 'match', priority: 8, searchVolume: 'medium', intent: '比分' },
+  { term: '世界杯比赛时间', category: 'match', priority: 8, searchVolume: 'medium', intent: '赛程' },
+  { term: '世界杯对阵', category: 'match', priority: 8, searchVolume: 'medium', intent: '赛程' },
+  { term: '世界杯小组赛', category: 'match', priority: 9, searchVolume: 'high', intent: '赛程' },
+  { term: '世界杯淘汰赛', category: 'match', priority: 9, searchVolume: 'high', intent: '赛程' },
+  { term: '世界杯八强', category: 'match', priority: 8, searchVolume: 'medium', intent: '赛程' },
+  { term: '世界杯四强', category: 'match', priority: 8, searchVolume: 'medium', intent: '赛程' },
+  { term: '世界杯半决赛', category: 'match', priority: 9, searchVolume: 'high', intent: '赛程' },
+  { term: '世界杯决赛', category: 'match', priority: 10, searchVolume: 'high', intent: '赛程' },
+  { term: '世界杯揭幕战', category: 'match', priority: 9, searchVolume: 'high', intent: '赛程' },
+  { term: '世界杯开幕式', category: 'highlight', priority: 9, searchVolume: 'high', intent: '赛事' },
+  { term: '世界杯闭幕式', category: 'highlight', priority: 7, searchVolume: 'medium', intent: '赛事' },
+  { term: '世界杯积分榜', category: 'match', priority: 9, searchVolume: 'high', intent: '数据' },
+  { term: '世界杯排名', category: 'match', priority: 8, searchVolume: 'high', intent: '数据' },
+  { term: '世界杯射手榜', category: 'player', priority: 9, searchVolume: 'high', intent: '数据' },
+  { term: '世界杯金靴', category: 'player', priority: 8, searchVolume: 'high', intent: '数据' },
+  { term: '世界杯金球奖', category: 'player', priority: 7, searchVolume: 'medium', intent: '数据' },
+  { term: '世界杯助攻榜', category: 'player', priority: 7, searchVolume: 'medium', intent: '数据' },
 
-  // === 球星相关 ===
-  { term: '梅西', pinyin: 'meixi', category: 'player', priority: 10, searchVolume: 'high', intent: 'player', relatedTerms: ['梅西进球', '梅西世界杯', '梅西最新消息', 'Lionel Messi'] },
-  { term: 'C罗', pinyin: 'cluo', category: 'player', priority: 10, searchVolume: 'high', intent: 'player', relatedTerms: ['C罗进球', 'C罗世界杯', 'C罗最新消息', 'Cristiano Ronaldo'] },
-  { term: '姆巴佩', pinyin: 'mubapei', category: 'player', priority: 9, searchVolume: 'high', intent: 'player', relatedTerms: ['姆巴佩进球', '姆巴佩转会', 'Mbappe'] },
-  { term: '内马尔', pinyin: 'neimaer', category: 'player', priority: 8, searchVolume: 'high', intent: 'player', relatedTerms: ['内马尔进球', '内马尔伤病', 'Neymar'] },
-  { term: '哈兰德', pinyin: 'halande', category: 'player', priority: 8, searchVolume: 'high', intent: 'player', relatedTerms: ['哈兰德进球', 'Haaland'] },
-  { term: '维尼修斯', pinyin: 'weinixiusi', category: 'player', priority: 7, searchVolume: 'medium', intent: 'player', relatedTerms: ['维尼修斯进球', 'Vinicius'] },
-  { term: '贝林厄姆', pinyin: 'beilingemu', category: 'player', priority: 7, searchVolume: 'medium', intent: 'player', relatedTerms: ['贝林厄姆进球', 'Bellingham'] },
+  // === 直播观看 (优先级 9) ===
+  { term: '世界杯直播', category: 'match', priority: 9, searchVolume: 'high', intent: '直播' },
+  { term: '世界杯免费直播', category: 'match', priority: 8, searchVolume: 'high', intent: '直播' },
+  { term: '世界杯在线直播', category: 'match', priority: 8, searchVolume: 'medium', intent: '直播' },
+  { term: '世界杯回放', category: 'highlight', priority: 8, searchVolume: 'medium', intent: '视频' },
+  { term: '世界杯集锦', category: 'highlight', priority: 9, searchVolume: 'high', intent: '视频' },
+  { term: '世界杯精彩集锦', category: 'highlight', priority: 8, searchVolume: 'high', intent: '视频' },
+  { term: '世界杯十佳球', category: 'highlight', priority: 8, searchVolume: 'medium', intent: '视频' },
+  { term: '世界杯进球集锦', category: 'highlight', priority: 8, searchVolume: 'medium', intent: '视频' },
 
-  // === 赛事分析 ===
-  { term: '世界杯预测', pinyin: 'shijiebei-yuce', category: 'analysis', priority: 8, searchVolume: 'high', intent: 'info', relatedTerms: ['世界杯冠军预测', '世界杯赔率', '世界杯前瞻'] },
-  { term: '世界杯分析', pinyin: 'shijiebei-fenxi', category: 'analysis', priority: 7, searchVolume: 'medium', intent: 'info', relatedTerms: ['世界杯战术分析', '世界杯深度分析', '世界杯评论'] },
-  { term: '世界杯赔率', pinyin: 'shijiebei-peilv', category: 'analysis', priority: 7, searchVolume: 'medium', intent: 'info', relatedTerms: ['世界杯夺冠赔率', '世界杯盘口'] },
+  // === 预测分析 (优先级 8) ===
+  { term: '世界杯预测', category: 'analysis', priority: 9, searchVolume: 'high', intent: '分析' },
+  { term: '世界杯冠军预测', category: 'analysis', priority: 9, searchVolume: 'high', intent: '分析' },
+  { term: '世界杯赔率', category: 'analysis', priority: 8, searchVolume: 'high', intent: '分析' },
+  { term: '世界杯夺冠赔率', category: 'analysis', priority: 8, searchVolume: 'medium', intent: '分析' },
+  { term: '世界杯分析', category: 'analysis', priority: 8, searchVolume: 'medium', intent: '分析' },
+  { term: '世界杯前瞻', category: 'analysis', priority: 8, searchVolume: 'high', intent: '分析' },
+  { term: '世界杯战术分析', category: 'analysis', priority: 7, searchVolume: 'medium', intent: '分析' },
+  { term: '世界杯评论', category: 'analysis', priority: 7, searchVolume: 'medium', intent: '分析' },
+  { term: '世界杯深度分析', category: 'analysis', priority: 7, searchVolume: 'low', intent: '分析' },
+  { term: '世界杯黑马', category: 'analysis', priority: 7, searchVolume: 'medium', intent: '分析' },
 
-  // === 赛事信息 ===
-  { term: '世界杯开幕式', pinyin: 'shijiebei-kaimushi', category: 'highlight', priority: 9, searchVolume: 'high', intent: 'info', relatedTerms: ['世界杯开幕', '世界杯揭幕战'] },
-  { term: '世界杯决赛', pinyin: 'shijiebei-juesai', category: 'match', priority: 9, searchVolume: 'high', intent: 'info', relatedTerms: ['世界杯冠军', '世界杯决赛时间'] },
-  { term: '世界杯场馆', pinyin: 'shijiebei-changguan', category: 'off-field', priority: 6, searchVolume: 'medium', intent: 'info', relatedTerms: ['世界杯球场', '世界杯举办城市'] },
+  // === 球队 — 传统强队 ===
+  { term: '阿根廷国家队', category: 'team', priority: 9, searchVolume: 'high', intent: '球队' },
+  { term: '巴西国家队', category: 'team', priority: 9, searchVolume: 'high', intent: '球队' },
+  { term: '法国国家队', category: 'team', priority: 9, searchVolume: 'high', intent: '球队' },
+  { term: '英格兰国家队', category: 'team', priority: 8, searchVolume: 'high', intent: '球队' },
+  { term: '德国国家队', category: 'team', priority: 8, searchVolume: 'high', intent: '球队' },
+  { term: '西班牙国家队', category: 'team', priority: 8, searchVolume: 'high', intent: '球队' },
+  { term: '葡萄牙国家队', category: 'team', priority: 8, searchVolume: 'high', intent: '球队' },
+  { term: '意大利国家队', category: 'team', priority: 8, searchVolume: 'high', intent: '球队' },
+  { term: '荷兰国家队', category: 'team', priority: 7, searchVolume: 'high', intent: '球队' },
+  { term: '比利时国家队', category: 'team', priority: 7, searchVolume: 'medium', intent: '球队' },
+  { term: '克罗地亚国家队', category: 'team', priority: 7, searchVolume: 'medium', intent: '球队' },
+  { term: '乌拉圭国家队', category: 'team', priority: 6, searchVolume: 'medium', intent: '球队' },
 
-  // === 长尾关键词 ===
-  { term: '世界杯新闻中文', pinyin: 'shijiebei-xinwen-zhongwen', category: 'match', priority: 7, searchVolume: 'medium', intent: 'news', relatedTerms: ['世界杯中文新闻', '世界杯最新消息中文'] },
-  { term: '世界杯精彩集锦', pinyin: 'shijiebei-jingcai-jijin', category: 'highlight', priority: 7, searchVolume: 'medium', intent: 'info', relatedTerms: ['世界杯十佳球', '世界杯精彩瞬间'] },
-  { term: '世界杯射手榜', pinyin: 'shijiebei-sheshoubang', category: 'player', priority: 8, searchVolume: 'high', intent: 'info', relatedTerms: ['世界杯金靴', '世界杯进球排名'] },
-  { term: '世界杯积分榜', pinyin: 'shijiebei-jifenbang', category: 'match', priority: 8, searchVolume: 'high', intent: 'info', relatedTerms: ['世界杯小组赛积分', '世界杯排名'] },
-  { term: '世界杯淘汰赛', pinyin: 'shijiebei-taotaisai', category: 'match', priority: 7, searchVolume: 'medium', intent: 'schedule', relatedTerms: ['世界杯八强', '世界杯半决赛', '世界杯四强'] },
-  { term: '世界杯转会', pinyin: 'shijiebei-zhuanhui', category: 'off-field', priority: 6, searchVolume: 'medium', intent: 'news', relatedTerms: ['世界杯转会新闻', '球员转会'] },
-  { term: '世界杯门票', pinyin: 'shijiebei-menpiao', category: 'off-field', priority: 7, searchVolume: 'medium', intent: 'info', relatedTerms: ['世界杯购票', '世界杯票价'] },
-  { term: '世界杯历史', pinyin: 'shijiebei-lishi', category: 'analysis', priority: 5, searchVolume: 'medium', intent: 'info', relatedTerms: ['世界杯历届冠军', '世界杯纪录'] },
+  // === 球队 — 亚洲 ===
+  { term: '日本国家队', category: 'team', priority: 8, searchVolume: 'high', intent: '球队' },
+  { term: '韩国国家队', category: 'team', priority: 8, searchVolume: 'high', intent: '球队' },
+  { term: '中国国家队', category: 'team', priority: 8, searchVolume: 'high', intent: '球队' },
+  { term: '中国足球', category: 'team', priority: 7, searchVolume: 'medium', intent: '球队' },
+  { term: '国足', category: 'team', priority: 7, searchVolume: 'high', intent: '球队' },
+  { term: '沙特国家队', category: 'team', priority: 6, searchVolume: 'medium', intent: '球队' },
+  { term: '伊朗国家队', category: 'team', priority: 6, searchVolume: 'medium', intent: '球队' },
+  { term: '澳大利亚国家队', category: 'team', priority: 6, searchVolume: 'medium', intent: '球队' },
+
+  // === 球队 — 美洲 ===
+  { term: '美国国家队', category: 'team', priority: 8, searchVolume: 'high', intent: '球队' },
+  { term: '墨西哥国家队', category: 'team', priority: 7, searchVolume: 'medium', intent: '球队' },
+  { term: '加拿大国家队', category: 'team', priority: 7, searchVolume: 'medium', intent: '球队' },
+  { term: '哥伦比亚国家队', category: 'team', priority: 6, searchVolume: 'medium', intent: '球队' },
+  { term: '智利国家队', category: 'team', priority: 5, searchVolume: 'medium', intent: '球队' },
+  { term: '厄瓜多尔国家队', category: 'team', priority: 4, searchVolume: 'low', intent: '球队' },
+
+  // === 球队 — 非洲 ===
+  { term: '摩洛哥国家队', category: 'team', priority: 6, searchVolume: 'medium', intent: '球队' },
+  { term: '塞内加尔国家队', category: 'team', priority: 5, searchVolume: 'medium', intent: '球队' },
+  { term: '喀麦隆国家队', category: 'team', priority: 5, searchVolume: 'low', intent: '球队' },
+  { term: '加纳国家队', category: 'team', priority: 5, searchVolume: 'low', intent: '球队' },
+  { term: '尼日利亚国家队', category: 'team', priority: 5, searchVolume: 'medium', intent: '球队' },
+  { term: '埃及国家队', category: 'team', priority: 5, searchVolume: 'medium', intent: '球队' },
+
+  // === 球星 — 超巨 (优先级 10) ===
+  { term: '梅西', category: 'player', priority: 10, searchVolume: 'high', intent: '球星' },
+  { term: '梅西世界杯', category: 'player', priority: 10, searchVolume: 'high', intent: '球星' },
+  { term: '梅西进球', category: 'player', priority: 9, searchVolume: 'high', intent: '球星' },
+  { term: 'C罗', category: 'player', priority: 10, searchVolume: 'high', intent: '球星' },
+  { term: 'C罗世界杯', category: 'player', priority: 10, searchVolume: 'high', intent: '球星' },
+  { term: 'C罗进球', category: 'player', priority: 9, searchVolume: 'high', intent: '球星' },
+  { term: '姆巴佩', category: 'player', priority: 10, searchVolume: 'high', intent: '球星' },
+  { term: '内马尔', category: 'player', priority: 9, searchVolume: 'high', intent: '球星' },
+  { term: '哈兰德', category: 'player', priority: 9, searchVolume: 'high', intent: '球星' },
+
+  // === 球星 — 顶级 (优先级 8) ===
+  { term: '维尼修斯', category: 'player', priority: 8, searchVolume: 'high', intent: '球星' },
+  { term: '贝林厄姆', category: 'player', priority: 8, searchVolume: 'high', intent: '球星' },
+  { term: '凯恩', category: 'player', priority: 7, searchVolume: 'medium', intent: '球星' },
+  { term: '萨拉赫', category: 'player', priority: 7, searchVolume: 'medium', intent: '球星' },
+  { term: '德布劳内', category: 'player', priority: 7, searchVolume: 'medium', intent: '球星' },
+  { term: '莫德里奇', category: 'player', priority: 7, searchVolume: 'medium', intent: '球星' },
+  { term: '本泽马', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+  { term: '莱万多夫斯基', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+  { term: '苏亚雷斯', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+  { term: '格列兹曼', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+
+  // === 球星 — 新星 (优先级 7) ===
+  { term: '亚马尔', category: 'player', priority: 7, searchVolume: 'high', intent: '球星' },
+  { term: '穆西亚拉', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+  { term: '佩德里', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+  { term: '加维', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+  { term: '恩德里克', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+  { term: '阿尔瓦雷斯', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+  { term: '福登', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+  { term: '萨卡', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+  { term: '巴尔韦德', category: 'player', priority: 5, searchVolume: 'medium', intent: '球星' },
+  { term: '罗德里', category: 'player', priority: 5, searchVolume: 'medium', intent: '球星' },
+
+  // === 球星 — 亚洲球星 ===
+  { term: '孙兴慜', category: 'player', priority: 8, searchVolume: 'high', intent: '球星' },
+  { term: '三笘薰', category: 'player', priority: 7, searchVolume: 'medium', intent: '球星' },
+  { term: '久保建英', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+  { term: '金玟哉', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+  { term: '武磊', category: 'player', priority: 7, searchVolume: 'medium', intent: '球星' },
+  { term: '李刚仁', category: 'player', priority: 6, searchVolume: 'medium', intent: '球星' },
+
+  // === 教练 ===
+  { term: '斯卡洛尼', category: 'team', priority: 5, searchVolume: 'medium', intent: '教练' },
+  { term: '德尚', category: 'team', priority: 5, searchVolume: 'low', intent: '教练' },
+  { term: '索斯盖特', category: 'team', priority: 5, searchVolume: 'medium', intent: '教练' },
+  { term: '安切洛蒂', category: 'team', priority: 5, searchVolume: 'medium', intent: '教练' },
+  { term: '瓜迪奥拉', category: 'team', priority: 5, searchVolume: 'medium', intent: '教练' },
+  { term: '穆里尼奥', category: 'team', priority: 5, searchVolume: 'medium', intent: '教练' },
+
+  // === 场馆主办城市 ===
+  { term: '世界杯场馆', category: 'off-field', priority: 7, searchVolume: 'medium', intent: '场馆' },
+  { term: '世界杯球场', category: 'off-field', priority: 6, searchVolume: 'medium', intent: '场馆' },
+  { term: '世界杯举办城市', category: 'off-field', priority: 6, searchVolume: 'medium', intent: '场馆' },
+  { term: '阿兹特克体育场', category: 'off-field', priority: 6, searchVolume: 'medium', intent: '场馆' },
+  { term: '大都会人寿体育场', category: 'off-field', priority: 5, searchVolume: 'low', intent: '场馆' },
+  { term: '世界杯决赛场地', category: 'off-field', priority: 7, searchVolume: 'medium', intent: '场馆' },
+
+  // === 转会伤病 ===
+  { term: '世界杯转会', category: 'off-field', priority: 7, searchVolume: 'medium', intent: '转会' },
+  { term: '世界杯伤病', category: 'off-field', priority: 7, searchVolume: 'medium', intent: '伤病' },
+  { term: '球员伤病', category: 'off-field', priority: 6, searchVolume: 'medium', intent: '伤病' },
+  { term: '世界杯大名单', category: 'team', priority: 8, searchVolume: 'high', intent: '名单' },
+  { term: '世界杯阵容', category: 'team', priority: 7, searchVolume: 'medium', intent: '名单' },
+
+  // === 票务旅游 ===
+  { term: '世界杯门票', category: 'off-field', priority: 8, searchVolume: 'high', intent: '票务' },
+  { term: '世界杯购票', category: 'off-field', priority: 7, searchVolume: 'medium', intent: '票务' },
+  { term: '世界杯票价', category: 'off-field', priority: 6, searchVolume: 'medium', intent: '票务' },
+  { term: '世界杯旅游', category: 'off-field', priority: 6, searchVolume: 'medium', intent: '旅游' },
+  { term: '世界杯签证', category: 'off-field', priority: 5, searchVolume: 'medium', intent: '旅游' },
+  { term: '美国看世界杯', category: 'off-field', priority: 5, searchVolume: 'low', intent: '旅游' },
+
+  // === 历史纪录 ===
+  { term: '世界杯历史', category: 'analysis', priority: 6, searchVolume: 'medium', intent: '知识' },
+  { term: '世界杯历届冠军', category: 'analysis', priority: 7, searchVolume: 'medium', intent: '知识' },
+  { term: '世界杯纪录', category: 'analysis', priority: 6, searchVolume: 'medium', intent: '知识' },
+  { term: '世界杯最佳球员', category: 'analysis', priority: 5, searchVolume: 'low', intent: '知识' },
+  { term: '世界杯经典比赛', category: 'highlight', priority: 6, searchVolume: 'medium', intent: '知识' },
+
+  // === 新闻资讯 ===
+  { term: '世界杯新闻', category: 'match', priority: 9, searchVolume: 'high', intent: '新闻' },
+  { term: '世界杯最新消息', category: 'match', priority: 9, searchVolume: 'high', intent: '新闻' },
+  { term: '世界杯中文新闻', category: 'match', priority: 7, searchVolume: 'medium', intent: '新闻' },
+  { term: '世界杯快讯', category: 'match', priority: 7, searchVolume: 'medium', intent: '新闻' },
+  { term: '世界杯今日看点', category: 'match', priority: 7, searchVolume: 'medium', intent: '新闻' },
+
+  // === 长尾问句关键词 ===
+  { term: '世界杯什么时候开始', category: 'match', priority: 6, searchVolume: 'high', intent: '问答' },
+  { term: '世界杯在哪里举办', category: 'match', priority: 5, searchVolume: 'medium', intent: '问答' },
+  { term: '世界杯有多少支球队', category: 'match', priority: 5, searchVolume: 'medium', intent: '问答' },
+  { term: '世界杯决赛什么时候', category: 'match', priority: 7, searchVolume: 'high', intent: '问答' },
+  { term: '世界杯谁是冠军', category: 'match', priority: 5, searchVolume: 'medium', intent: '问答' },
+  { term: '世界杯哪个队最强', category: 'analysis', priority: 5, searchVolume: 'medium', intent: '问答' },
+  { term: '梅西拿过世界杯冠军吗', category: 'player', priority: 6, searchVolume: 'medium', intent: '问答' },
+  { term: 'C罗拿过世界杯冠军吗', category: 'player', priority: 6, searchVolume: 'medium', intent: '问答' },
+  { term: '中国队进世界杯了吗', category: 'team', priority: 9, searchVolume: 'high', intent: '问答' },
+  { term: '2026世界杯48队怎么分组', category: 'match', priority: 7, searchVolume: 'medium', intent: '问答' },
 ];
 
 // ============================================================
@@ -82,232 +217,110 @@ export const SEO_KEYWORD_DATABASE: SEOKeyword[] = [
 // ============================================================
 
 export interface SEOMetrics {
-  keywordCoverage: number;      // 关键词覆盖率 (%)
-  keywordDensity: Record<string, number>; // 各关键词出现次数
-  missingKeywords: string[];    // 未覆盖的高优先级关键词
-  topKeywords: { term: string; count: number }[]; // 出现最多的关键词
-  internalLinks: number;        // 内链数量
-  structuredDataCount: number;  // 结构化数据页面数
-  metaOptimizedCount: number;   // 已优化 meta 页面数
-  sitemapSize: number;          // sitemap 条目数
-  healthScore: number;          // SEO 健康分 (0-100)
-  recommendations: string[];    // 优化建议
+  keywordCoverage: number;
+  keywordDensity: Record<string, number>;
+  missingKeywords: string[];
+  topKeywords: { term: string; count: number }[];
+  internalLinks: number;
+  structuredDataCount: number;
+  sitemapSize: number;
+  healthScore: number;
+  recommendations: string[];
+  coverageByIntent: Record<string, number>;
 }
 
-/** 分析当前网站的 SEO 指标 */
+/** 全量 SEO 分析 */
 export async function analyzeSEO(): Promise<SEOMetrics> {
   const allNews = await getAllNews();
-  const allContent = allNews.map((a) => `${a.title} ${a.summary} ${a.content} ${a.tags.join(' ')}`).join(' ').toLowerCase();
+  const allContent = allNews.map(a => `${a.title} ${a.summary} ${a.content} ${a.tags.join(' ')}`).join(' ').toLowerCase();
 
-  // 关键词覆盖率
-  const keywordDensity: Record<string, number> = {};
-  const missingKeywords: string[] = [];
+  const density: Record<string, number> = {};
+  const missing: string[] = [];
 
-  for (const kw of SEO_KEYWORD_DATABASE) {
-    const regex = new RegExp(kw.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
-    const matches = allContent.match(regex);
-    const count = matches ? matches.length : 0;
-    keywordDensity[kw.term] = count;
-
-    if (count === 0 && kw.priority >= 8) {
-      missingKeywords.push(kw.term);
-    }
+  for (const kw of SEO_KEYWORDS) {
+    const escaped = kw.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const count = (allContent.match(new RegExp(escaped, 'gi')) || []).length;
+    density[kw.term] = count;
+    if (count === 0 && kw.priority >= 6) missing.push(kw.term);
   }
 
-  const keywordCoverage = Math.round(
-    (SEO_KEYWORD_DATABASE.filter((k) => keywordDensity[k.term] > 0).length / SEO_KEYWORD_DATABASE.length) * 100
-  );
+  const covered = SEO_KEYWORDS.filter(k => density[k.term] > 0).length;
+  const coverage = Math.round((covered / SEO_KEYWORDS.length) * 100);
 
-  // 内链数估算
-  const internalLinkRegex = /href="\/news\//gi;
-  const internalLinks = (allContent.match(internalLinkRegex) || []).length;
+  // Intent coverage
+  const intentCoverage: Record<string, number> = {};
+  for (const kw of SEO_KEYWORDS) {
+    if (!intentCoverage[kw.intent]) intentCoverage[kw.intent] = 0;
+    if (density[kw.term] > 0) intentCoverage[kw.intent]++;
+  }
 
-  // SEO 健康分
-  const score = calculateHealthScore({
-    articleCount: allNews.length,
-    keywordCoverage,
-    missingKeywordCount: missingKeywords.length,
-    internalLinks,
-  });
-
-  const recommendations = generateRecommendations({
-    keywordCoverage,
-    missingKeywords,
-    articleCount: allNews.length,
-    internalLinks,
-  });
+  const internalLinks = (allContent.match(/href="\/news\//gi) || []).length;
+  const score = calcScore({ articleCount: allNews.length, coverage, missingCount: missing.length, internalLinks });
+  const recs = genRecs({ coverage, missing, articleCount: allNews.length, internalLinks });
 
   return {
-    keywordCoverage,
-    keywordDensity,
-    missingKeywords,
-    topKeywords: Object.entries(keywordDensity)
-      .filter(([, c]) => c > 0)
-      .sort(([, a], [, b]) => b - a)
-      .slice(0, 20)
-      .map(([term, count]) => ({ term, count })),
+    keywordCoverage: coverage,
+    keywordDensity: density,
+    missingKeywords: missing,
+    topKeywords: Object.entries(density).filter(([, c]) => c > 0).sort(([, a], [, b]) => b - a).slice(0, 30).map(([term, count]) => ({ term, count })),
     internalLinks,
-    structuredDataCount: allNews.length, // Each article has JSON-LD
-    metaOptimizedCount: allNews.length,
+    structuredDataCount: allNews.length,
     sitemapSize: allNews.length + 8,
     healthScore: score,
-    recommendations,
+    recommendations: recs,
+    coverageByIntent: intentCoverage,
   };
 }
 
-function calculateHealthScore(input: {
-  articleCount: number;
-  keywordCoverage: number;
-  missingKeywordCount: number;
-  internalLinks: number;
-}): number {
-  let score = 70; // Base score
-
-  if (input.articleCount > 100) score += 15;
-  else if (input.articleCount > 50) score += 10;
-  else if (input.articleCount > 20) score += 5;
-
-  if (input.keywordCoverage > 80) score += 10;
-  else if (input.keywordCoverage > 50) score += 5;
-
-  if (input.missingKeywordCount < 5) score += 5;
-
-  if (input.internalLinks > 200) score += 5;
-
-  return Math.min(100, score);
+function calcScore(d: { articleCount: number; coverage: number; missingCount: number; internalLinks: number }): number {
+  let s = 60;
+  if (d.articleCount > 200) s += 20; else if (d.articleCount > 100) s += 15; else if (d.articleCount > 50) s += 10;
+  if (d.coverage > 80) s += 15; else if (d.coverage > 50) s += 10; else if (d.coverage > 30) s += 5;
+  if (d.missingCount < 20) s += 5; if (d.internalLinks > 500) s += 5;
+  return Math.min(100, s);
 }
 
-function generateRecommendations(input: {
-  keywordCoverage: number;
-  missingKeywords: string[];
-  articleCount: number;
-  internalLinks: number;
-}): string[] {
-  const recs: string[] = [];
-
-  if (input.keywordCoverage < 50) {
-    recs.push(`关键词覆盖率仅${input.keywordCoverage}%，建议增加以下高优先级关键词的文章：${input.missingKeywords.slice(0, 5).join('、')}`);
-  }
-
-  if (input.articleCount < 50) {
-    recs.push('文章数量偏低（<50篇），建议增加中文内容以提升搜索引擎收录');
-  }
-
-  if (input.missingKeywords.length > 5) {
-    recs.push(`${input.missingKeywords.length}个高优先级关键词未被覆盖，建议针对性地优化页面内容`);
-  }
-
-  if (input.internalLinks < 100) {
-    recs.push('内链数量不足，建议增加相关新闻之间的交叉链接');
-  }
-
-  if (recs.length === 0) {
-    recs.push('SEO 状态良好，继续保持内容更新频率');
-  }
-
-  return recs;
+function genRecs(d: { coverage: number; missing: string[]; articleCount: number; internalLinks: number }): string[] {
+  const r: string[] = [];
+  if (d.coverage < 50) r.push(`关键词覆盖率仅${d.coverage}%，需大幅提升。缺失 ${d.missing.length} 个关键词`);
+  if (d.missing.length > 20) r.push(`${d.missing.length} 个高优先级关键词未覆盖，前10个: ${d.missing.slice(0, 10).join('、')}`);
+  if (d.articleCount < 100) r.push('文章数 < 100，影响关键词覆盖面');
+  if (d.internalLinks < 200) r.push('内链不足，影响SEO权重传递');
+  if (r.length === 0) r.push('✅ SEO 状态优秀，关键词覆盖良好');
+  return r;
 }
 
-/** 根据关键词趋势动态优化 meta */
-export function optimizeMetaForKeywords(
-  title: string,
-  summary: string,
-  category: Category,
-): { optimizedTitle: string; optimizedDescription: string; targetKeywords: string[] } {
-  // 找到匹配的关键词
-  const matchedKeywords = SEO_KEYWORD_DATABASE.filter(
-    (kw) =>
-      title.includes(kw.term) ||
-      summary.includes(kw.term) ||
-      kw.relatedTerms.some((rt) => title.includes(rt) || summary.includes(rt))
-  ).sort((a, b) => b.priority - a.priority);
-
-  const targetKeywords = matchedKeywords.slice(0, 5).map((k) => k.term);
-
-  // 优化标题：确保包含最重要的关键词
-  let optimizedTitle = title;
-  if (targetKeywords.length > 0 && !title.includes(targetKeywords[0])) {
-    optimizedTitle = `${targetKeywords[0]} - ${title}`;
-  }
-
-  // 优化描述：自然地嵌入关键词
-  let optimizedDescription = summary;
-  if (targetKeywords.length > 0 && optimizedDescription.length < 100) {
-    optimizedDescription = `${summary}。关注${targetKeywords.slice(0, 3).join('、')}等最新世界杯足球新闻。`;
-  }
-
-  return { optimizedTitle, optimizedDescription, targetKeywords };
-}
-
-/** 获取本周热门关键词（基于文章频率） */
+/** 获取热门关键词 */
 export async function getTrendingKeywords(): Promise<{ term: string; count: number }[]> {
   const allNews = await getAllNews();
-  const keywordCounts = new Map<string, number>();
-
-  for (const article of allNews) {
-    const text = `${article.title} ${article.summary} ${article.tags.join(' ')}`.toLowerCase();
-    for (const kw of SEO_KEYWORD_DATABASE) {
-      if (text.includes(kw.term)) {
-        keywordCounts.set(kw.term, (keywordCounts.get(kw.term) || 0) + 1);
-      }
-    }
+  const counts = new Map<string, number>();
+  for (const a of allNews) {
+    const t = `${a.title} ${a.summary} ${a.tags.join(' ')}`.toLowerCase();
+    for (const kw of SEO_KEYWORDS) if (t.includes(kw.term)) counts.set(kw.term, (counts.get(kw.term) || 0) + 1);
   }
-
-  return Array.from(keywordCounts.entries())
-    .map(([term, count]) => ({ term, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 15);
+  return [...counts.entries()].map(([term, count]) => ({ term, count })).sort((a, b) => b.count - a.count).slice(0, 30);
 }
 
-/** 获取 SEO 关键词优先级建议（基于搜索量和覆盖率差距） */
-export function getKeywordGapAnalysis(coverage: Record<string, number>): {
-  highPriority: SEOKeyword[];
-  mediumPriority: SEOKeyword[];
-} {
-  const highPriority = SEO_KEYWORD_DATABASE.filter(
-    (kw) => kw.priority >= 8 && coverage[kw.term] === 0
+/** 关键词差距分析 */
+export function getKeywordGapAnalysis(coverage: Record<string, number>) {
+  const highP = SEO_KEYWORDS.filter(k => k.priority >= 8 && (coverage[k.term] || 0) === 0);
+  const medP = SEO_KEYWORDS.filter(k => k.priority >= 5 && k.priority < 8 && (coverage[k.term] || 0) === 0);
+  return { highPriority: highP, mediumPriority: medP };
+}
+
+/** 为未覆盖关键词生成定向 RSS URL */
+export function generateTargetedRSSUrls(missing: string[]): string[] {
+  return missing.slice(0, 30).map(kw =>
+    `https://news.google.com/rss/search?q=${encodeURIComponent(kw + ' 世界杯')}&hl=zh-CN&gl=CN&ceid=CN:zh-hans`
   );
-  const mediumPriority = SEO_KEYWORD_DATABASE.filter(
-    (kw) => kw.priority >= 6 && kw.priority < 8 && coverage[kw.term] === 0
-  );
-  return { highPriority, mediumPriority };
 }
 
-/** 为未覆盖的高优先级关键词生成定向 RSS URL */
-export function generateTargetedRSSUrls(missingKeywords: string[]): string[] {
-  return missingKeywords
-    .slice(0, 10) // Top 10 most important missing keywords
-    .map((kw) => {
-      const encoded = encodeURIComponent(`${kw} 世界杯`);
-      return `https://news.google.com/rss/search?q=${encoded}&hl=zh-CN&gl=CN&ceid=CN:zh-hans`;
-    });
-}
-
-/** 确保关键词覆盖率 — 返回需要追加的 RSS URL */
-export function getKeywordCoverageRSSUrls(): string[] {
-  const highPriorityMissing = SEO_KEYWORD_DATABASE.filter((kw) => kw.priority >= 9)
-    .map((kw) => kw.term);
-  return generateTargetedRSSUrls(highPriorityMissing);
-}
-
-/** 生成所有高优先级关键词的搜索友好 slug */
-export function getSEOSlugs(): string[] {
-  return SEO_KEYWORD_DATABASE
-    .filter((kw) => kw.priority >= 8)
-    .map((kw) => kw.pinyin);
-}
-
-/** 获取关键词相关的建议标题模板（用于文章生成提示） */
-export function getKeywordContentSuggestions(missingKeywords: string[]): string[] {
-  const templates = [
-    (kw: string) => `${kw}最新消息 - 2026世界杯专题报道`,
-    (kw: string) => `2026世界杯${kw}相关新闻汇总`,
-    (kw: string) => `关于${kw}你需要知道的一切 - 世界杯特辑`,
-    (kw: string) => `世界杯${kw}深度分析`,
-    (kw: string) => `${kw}在2026世界杯的表现`,
-  ];
-
-  return missingKeywords.slice(0, 5).flatMap((kw) =>
-    templates.map((t) => t(kw))
-  );
+/** 根据关键词动态优化 meta */
+export function optimizeMetaForKeywords(title: string, summary: string, cat: Category) {
+  const matched = SEO_KEYWORDS.filter(k =>
+    title.includes(k.term) || summary.includes(k.term) ||
+    (k.category === cat && (title + summary).toLowerCase().includes(k.term.toLowerCase()))
+  ).sort((a, b) => b.priority - a.priority);
+  const targets = matched.slice(0, 5).map(k => k.term);
+  return { optimizedTitle: title, optimizedDescription: summary, targetKeywords: targets };
 }
