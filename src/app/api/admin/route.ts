@@ -5,7 +5,7 @@ import { runHealthCheck, autoFix, getMaintenanceState } from '@/lib/maintenance'
 import { analyzeSEO, getTrendingKeywords, getKeywordGapAnalysis } from '@/lib/seo-auto';
 import { runAllAgents, getRunCount, getLastReport } from '@/lib/ai-agents/orchestrator';
 import { getQuotaUsed } from '@/lib/ai-agents/gemini-agent';
-import { getAIProvider, getCallCount } from '@/lib/ai-agents/ai-client';
+import { getAIProvider, getCallCount, aiCall } from '@/lib/ai-agents/ai-client';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
