@@ -1,0 +1,16 @@
+# Render Blueprint — 一键部署到 Render.com (国内可达)
+# 使用方式: 推送到 GitHub → render.com 连接仓库 → 自动检测此文件
+services:
+  - type: web
+    name: wc-news
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.2
+      - key: SITE_URL
+        value: https://wc-news.onrender.com
+      - key: GEMINI_API_KEY
+        sync: false # 需要手动在 Render Dashboard 设置
